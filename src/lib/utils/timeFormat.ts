@@ -303,6 +303,12 @@ export function eventDisplayDayRange(
   return last >= first ? { first, last } : null;
 }
 
+/** A local Date at the start of the calendar day `key` (yyyy-MM-dd), for the day helpers below. */
+export function localDayFromKey(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year!, month! - 1, day!);
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -488,4 +494,13 @@ export function formatDisplayTimeRange(
     return `${pad2(s.hour)}:${pad2(s.minute)}–${pad2(e.hour)}:${pad2(e.minute)}`;
   }
   return `${hour12(s.hour)}:${pad2(s.minute)}–${hour12(e.hour)}:${pad2(e.minute)} ${meridiem(e.hour)}`;
+}
+
+/** The events on one displayed day, in their given order: bucketEventsByDisplayDay for a single day. */
+export function eventsOnDisplayDay<T extends { startTime: Date | number; endTime: Date | number; allDay: boolean }>(
+  events: readonly T[],
+  day: Date,
+  timeZone?: string,
+): T[] {
+  return bucketEventsByDisplayDay(events, [day], timeZone)[0]!;
 }

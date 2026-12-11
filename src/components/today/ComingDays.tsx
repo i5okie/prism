@@ -10,7 +10,7 @@ import { useLocale } from 'next-intl';
 import { format } from 'date-fns';
 import type { CalendarEvent } from '@/types/calendar';
 import { useTimeFormat } from '@/components/providers';
-import { bucketEventsByDisplayDay, formatBareTime, toDisplayDate } from '@/lib/utils/timeFormat';
+import { bucketEventsByDisplayDay, formatBareTime, localDayFromKey, toDisplayDate } from '@/lib/utils/timeFormat';
 import { comingDays, SENTENCES, type SentenceLocale } from '@/lib/today/sentences';
 
 /** Calendar group id to the person's name, for groups that belong to a person. */
@@ -45,8 +45,8 @@ export function ComingDays({ events, now, daysAhead = SENTENCES.daysAheadDefault
   // every render: on a wall tablet the old per-day, per-event check was a
   // quarter of a second each time anything on the screen changed.
   const week = useMemo(() => {
-    const [y, m, d] = todayKey.split('-').map(Number);
-    const days = Array.from({ length: 7 }, (_, i) => new Date(y!, m! - 1, d! + i + 1));
+    const today = localDayFromKey(todayKey);
+    const days = Array.from({ length: 7 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i + 1));
     const buckets = bucketEventsByDisplayDay(events, days, displayTimezone);
     return days.map((day, i) => ({
       day,
