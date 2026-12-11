@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openDock } from './helpers/dock';
+import { openDock, tapBackground } from './helpers/dock';
 import { loginViaAPI, logout, getFirstParent, getSeededParentId, FamilyMember } from './helpers/auth';
 import { resetAll } from './helpers/reset';
 import { waitForQuiet } from './helpers/network';
@@ -160,7 +160,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await expect(dock).toHaveAttribute('aria-hidden', 'true');
 
       // A tap on the background brings the tab and presses nothing.
-      await page.touchscreen.tap(960, 540);
+      await tapBackground(page, { touch: true });
       await expect(tab).toBeVisible();
       await settled('[data-dock-menu-tab]', (r) => Math.abs(r.bottom - 1080) <= 1 && r.top < 1080);
       await expect(page.getByRole('dialog'), 'the tap pressed nothing').toHaveCount(0);
@@ -181,7 +181,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await expect(tab).toBeHidden();
 
       // A tap on the tab opens the dock as a drawer from the bottom edge...
-      await page.touchscreen.tap(960, 540);
+      await tapBackground(page, { touch: true });
       await expect(tab).toBeVisible();
       await tab.tap();
       await expect(dock).not.toHaveAttribute('aria-hidden', 'true');
@@ -193,7 +193,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await expect(tab).toBeHidden();
 
       // Pulling the tab up opens the dock too.
-      await page.touchscreen.tap(960, 540);
+      await tapBackground(page, { touch: true });
       await expect(tab).toBeVisible();
       const box = (await tab.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -36,7 +36,9 @@ const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click'] as const;
 /**
  * Stop the rest of a tap that only wakes something (its pointerup, compatibility mouse events
  * and click) from reaching the dashboard under the screensaver. The click ends
- * the tap; a timer ends it if no click comes, so a later tap is never eaten.
+ * the tap; so does the next tap starting, for a tap the browser sent no click
+ * for (the finger slid); a timer ends it if neither comes. So a later tap is
+ * never eaten, however soon it follows.
  */
 export function swallowRestOfTap() {
   if (typeof window === 'undefined') return;
@@ -48,8 +50,12 @@ export function swallowRestOfTap() {
   const stop = () => {
     clearTimeout(timer);
     TAP_TAIL.forEach((t) => window.removeEventListener(t, swallow, true));
+    window.removeEventListener('pointerdown', stop, true);
   };
   TAP_TAIL.forEach((t) => window.addEventListener(t, swallow, true));
+  // Added while this tap's own pointerdown may still be on its way through
+  // window: a listener added during an event's dispatch is not called for it.
+  window.addEventListener('pointerdown', stop, true);
   const timer = setTimeout(stop, WAKE_TAP_MS);
 }
 

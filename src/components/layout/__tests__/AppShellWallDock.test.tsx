@@ -37,7 +37,8 @@ jest.mock('@/lib/utils/sharedGet', () => ({
 }));
 
 import { AppShell } from '../AppShell';
-import { DOCK_WALL_MS, MENU_TAB_MS, isTapTarget } from '../Dock';
+import { DOCK_WALL_MS, MENU_TAB_MS } from '../Dock';
+import { isTapTarget } from '@/lib/wall/tapTargets';
 import { resetSceneryOnCache } from '@/lib/hooks/useSceneryOn';
 
 const AUTO_HIDE = 'prism:auto-hide-ui';
@@ -174,6 +175,16 @@ describe('the Menu tab on the wall (#1446)', () => {
     expect(pressed).toHaveBeenCalledTimes(1);
   });
 
+  it('a background tap the browser sent no click for does not eat a button tap right after it', async () => {
+    const c = await wall();
+    const text = c.querySelector('[data-page-text]')!;
+    fireEvent.pointerDown(text);
+    fireEvent.pointerUp(text);
+    act(() => { jest.advanceTimersByTime(200); });
+    tapOn(c.querySelector('[data-page-button]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
   it('a tap on the tab opens the dock, and the dock goes to rest after its quiet time', async () => {
     const c = await wall();
     tapOn(c.querySelector('[data-page-button]')!);
@@ -231,9 +242,9 @@ describe('what a tap on the wall is meant for', () => {
     expect(isTapTarget(b.querySelector('#label'))).toBe(true);
   });
 
-  it('the background is not, nor a link with nowhere to go, nor nothing at all', () => {
-    const b = html('<main><p id="p">Text</p><a id="bare">no href</a><div id="cell" class="cursor-pointer"></div></main>');
-    for (const id of ['p', 'bare', 'cell']) expect(isTapTarget(b.querySelector(`#${id}`))).toBe(false);
+  it('the background is not, nor a link with nowhere to go, nor a field\'s label, nor nothing at all', () => {
+    const b = html('<main><p id="p">Text</p><a id="bare">no href</a><div id="cell" class="cursor-pointer"></div><label for="f" id="label">Name</label><input id="f"></main>');
+    for (const id of ['p', 'bare', 'cell', 'label']) expect(isTapTarget(b.querySelector(`#${id}`))).toBe(false);
     expect(isTapTarget(null)).toBe(false);
     expect(isTapTarget(window)).toBe(false);
   });

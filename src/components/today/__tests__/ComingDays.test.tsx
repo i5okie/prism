@@ -62,10 +62,11 @@ describe('the coming days', () => {
       rerender(<ComingDays events={events} now={chicago(17, 10, 1)} daysAhead={3} />);
       const quiet = spy.mock.calls.length;
       expect(quiet).toBeLessThan(10);
-      // New events: sorted again, but only those near the week, each once.
+      // New events: sorted again, but only those near the week, each end
+      // once (four of the six), on top of what a quiet render reads.
       spy.mockClear();
       rerender(<ComingDays events={[...events]} now={now} daysAhead={3} />);
-      expect(spy.mock.calls.length - quiet).toBeLessThanOrEqual(4 * 2);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(quiet + 4 * 2);
     } finally {
       spy.mockRestore();
     }

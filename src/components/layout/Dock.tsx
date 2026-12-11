@@ -20,6 +20,7 @@ import { dockLayout, DOCK_SIZE_NARROW, MORE_TILE, PHONE_CARDS_EVENT, PHONE_REORD
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useCalmIdle, isScreenResting } from '@/components/screensaver/calmMode';
 import { swallowRestOfTap } from '@/lib/hooks/useIdleDetection';
+import { isTapTarget } from '@/lib/wall/tapTargets';
 import { useHiddenPages } from '@/lib/hooks/useHiddenPages';
 import { scopedHref, isNavActive, RETURN_PARAM } from '@/lib/utils/dashboardScope';
 import { useReturnSlug } from '@/lib/hooks/useReturnSlug';
@@ -37,22 +38,6 @@ import { phoneEditPlace, SCREENS_LIST } from '@/lib/displays/editPlace';
 export const DOCK_WALL_MS = 10_000;
 /** How long the Menu tab stays after the last touch (#1446). */
 export const MENU_TAB_MS = 8_000;
-/**
- * What a tap on the wall is meant for when it lands on it: a control, not the
- * background. A month's day cells are left out on purpose: they cover the
- * whole grid, so a tap to bring the Menu would pick a day instead.
- */
-const TAP_TARGETS = [
-  'a[href]', 'button', 'input', 'select', 'textarea', 'label', 'summary', '[contenteditable="true"]',
-  '[role="button"]', '[role="link"]', '[role="checkbox"]', '[role="switch"]', '[role="radio"]',
-  '[role="tab"]', '[role="menuitem"]', '[role="option"]', '[role="slider"]',
-  // Opens something without being a control of its own (the Today arc's events).
-  '[data-tap-target]',
-].join(', ');
-/** Whether a tap that landed on `target` is meant for a control under it. */
-export function isTapTarget(target: EventTarget | null): boolean {
-  return !!target && typeof (target as Element).closest === 'function' && !!(target as Element).closest(TAP_TARGETS);
-}
 /** How far up the Menu tab is pulled to open the dock (#1446). */
 const PULL_PX = 24;
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
