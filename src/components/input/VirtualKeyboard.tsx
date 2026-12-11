@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useGlobalInput } from '@/lib/hooks/useGlobalInput';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
 import { useResetOn } from '@/lib/hooks/useResetOn';
+import { implicitSubmit } from '@/lib/input/implicitSubmit';
 import {
   KEYBOARD_HEIGHT_VH,
   KEYBOARD_MAX_HEIGHT_PX,
@@ -264,7 +265,10 @@ export function VirtualKeyboard() {
         const activeInput = activeInputRef.current;
         const activeContentEditable = activeContentEditableRef.current;
         if (button === '{enter}' && !isContentEditableRef.current && activeInput) {
-          activeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          const unclaimed = activeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          // A sent Enter never submits a form by itself: do the browser's
+          // part, unless the field's own Enter handler took the key.
+          if (unclaimed && activeInput instanceof HTMLInputElement) implicitSubmit(activeInput);
           activeInput.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
           if (activeInput instanceof HTMLInputElement) {
             setKeyboardVisibleRef.current(false);

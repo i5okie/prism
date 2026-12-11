@@ -207,3 +207,44 @@ describe('VirtualKeyboard microphone key', () => {
     expect(ctx.startListening).toHaveBeenCalled();
   });
 });
+
+describe('VirtualKeyboard Enter key', () => {
+  /** A form like the shopping list's "Add an item": one field, submitted on Enter. */
+  function addForm(onAdd: (name: string) => void, extra = '') {
+    const f = document.createElement('form');
+    f.innerHTML = `<input type="text" placeholder="Add an item">${extra}`;
+    f.addEventListener('submit', (e) => { e.preventDefault(); onAdd(f.querySelector('input')!.value); });
+    document.body.appendChild(f);
+    return f.querySelector('input')!;
+  }
+
+  it('submits the form a field is in, as Enter on any keyboard does', () => {
+    const onAdd = jest.fn();
+    openFor(addForm(onAdd));
+    typeText('eggs');
+    tap('{enter}');
+    expect(onAdd).toHaveBeenCalledWith('Eggs');
+    expect(ctx.setKeyboardVisible).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves the form alone when the field's own Enter handler takes the key", () => {
+    const onAdd = jest.fn();
+    const field = addForm(onAdd);
+    const own = jest.fn((e: KeyboardEvent) => { if (e.key === 'Enter') e.preventDefault(); });
+    field.addEventListener('keydown', own);
+    openFor(field);
+    typeText('milk');
+    tap('{enter}');
+    expect(own).toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('submits nothing from a field outside a form', () => {
+    const field = makeField('<input type="text">') as HTMLInputElement;
+    const keys = jest.fn();
+    field.addEventListener('keydown', (e) => keys(e.key));
+    openFor(field);
+    tap('{enter}');
+    expect(keys).toHaveBeenCalledWith('Enter');
+  });
+});
