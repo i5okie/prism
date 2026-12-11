@@ -12,6 +12,7 @@ All notable changes to Prism are documented in this file.
 
 ### Fixed
 
+- **The on-screen keyboard fills its space.** Its rows share the keyboard's height, so on a large screen the keys are taller and there is no empty band under the space bar.
 - **Glance is quicker to draw on a wall tablet.** The coming days, today's list and the sun arc sort events into days once, and only events near those days are converted to the display timezone, instead of every event for every day on every redraw. On a slow tablet that was about a quarter of a second each time the screen changed.
 - **Outbound requests connect to the address that was checked.** Calendar feeds, photo servers and recipe sites are reached at the address Prism checked, CalDAV and CardDAV requests get the same check on every redirect and link, and the recipe importer's browser fallback opens no WebSockets and starts only for a parent. (#1530)
 - **Photos from a photo server are served only as pictures or videos.** Anything else the server sends back, such as a web page, gets an error instead of being passed to the browser. A photo server on the home network is also followed only on the address it was added with. ([#1524](https://github.com/sandydargoport/prism/issues/1524))
