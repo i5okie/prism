@@ -129,7 +129,8 @@ test.describe('widget Outline: None on a dashboard', () => {
 
 /**
  * #1446: on the wall nothing shows at rest. A tap brings the Menu tab up from
- * the bottom edge and presses nothing; the tab goes after a few quiet seconds;
+ * the bottom edge; on the background it presses nothing, on a control it
+ * presses the control too; the tab goes after a few quiet seconds;
  * a tap on the tab, or a pull up, opens the dock as a drawer from the edge.
  * Measured at the wall's size, by touch.
  */
@@ -138,7 +139,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
   test.setTimeout(90_000);
   test.use({ viewport: { width: 1920, height: 1080 }, hasTouch: true });
 
-  test('a tap shows the tab and presses nothing; the tab opens the dock; both go when quiet', async ({ page }) => {
+  test('a tap shows the tab, and presses a control only if it landed on one; the tab opens the dock; both go when quiet', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('prism:auto-hide-ui', 'true'));
     await page.clock.install();
     expect((await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: process.env.E2E_PIN || '1234' } })).ok(), 'precondition: login must succeed').toBe(true);
@@ -158,14 +159,24 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await settled('[data-dock-menu-tab]', (r) => r.top >= 1080);
       await expect(dock).toHaveAttribute('aria-hidden', 'true');
 
-      // A tap on a control brings the tab and does not press the control.
-      await add.tap();
+      // A tap on the background brings the tab and presses nothing.
+      await page.touchscreen.tap(960, 540);
       await expect(tab).toBeVisible();
       await settled('[data-dock-menu-tab]', (r) => Math.abs(r.bottom - 1080) <= 1 && r.top < 1080);
       await expect(page.getByRole('dialog'), 'the tap pressed nothing').toHaveCount(0);
       await expect(dock).toHaveAttribute('aria-hidden', 'true');
 
       // Quiet: the tab goes again.
+      await page.clock.runFor(9_000);
+      await expect(tab).toBeHidden();
+
+      // The screen is awake, so a tap on a control presses it the first time,
+      // and brings the tab as well.
+      await add.tap();
+      await expect(page.getByRole('dialog'), 'the first tap pressed Add task').toHaveCount(1);
+      await expect(tab).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.clock.runFor(9_000);
       await expect(tab).toBeHidden();
 

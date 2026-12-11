@@ -37,6 +37,22 @@ import { phoneEditPlace, SCREENS_LIST } from '@/lib/displays/editPlace';
 export const DOCK_WALL_MS = 10_000;
 /** How long the Menu tab stays after the last touch (#1446). */
 export const MENU_TAB_MS = 8_000;
+/**
+ * What a tap on the wall is meant for when it lands on it: a control, not the
+ * background. A month's day cells are left out on purpose: they cover the
+ * whole grid, so a tap to bring the Menu would pick a day instead.
+ */
+const TAP_TARGETS = [
+  'a[href]', 'button', 'input', 'select', 'textarea', 'label', 'summary', '[contenteditable="true"]',
+  '[role="button"]', '[role="link"]', '[role="checkbox"]', '[role="switch"]', '[role="radio"]',
+  '[role="tab"]', '[role="menuitem"]', '[role="option"]', '[role="slider"]',
+  // Opens something without being a control of its own (the Today arc's events).
+  '[data-tap-target]',
+].join(', ');
+/** Whether a tap that landed on `target` is meant for a control under it. */
+export function isTapTarget(target: EventTarget | null): boolean {
+  return !!target && typeof (target as Element).closest === 'function' && !!(target as Element).closest(TAP_TARGETS);
+}
 /** How far up the Menu tab is pulled to open the dock (#1446). */
 const PULL_PX = 24;
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
@@ -201,8 +217,9 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
   const settingsItem = more.find((i) => i.href === '/settings');
   const pages = more.filter((i) => i.href !== '/settings');
 
-  // The wall (#1446): nothing at rest. A tap brings up the Menu tab and does
-  // nothing else; the tab, tapped or pulled up, opens the dock as a drawer.
+  // The wall (#1446): nothing at rest. A tap brings up the Menu tab; on the
+  // background it does nothing else, on a control it presses it too. The
+  // tab, tapped or pulled up, opens the dock as a drawer.
   // The tab goes after MENU_TAB_MS of quiet, the dock after DOCK_WALL_MS.
   const [shown, setShown] = React.useState(mode === 'page');
   const [tab, setTab] = React.useState(false);
@@ -234,9 +251,12 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       if (isScreenResting()) return;
       if (stage.current === 'dock') { openDock(); return; }
       if (stage.current === 'tab') { showTab(); return; }
-      // At rest the tap brings the tab and nothing else, unless a window is
-      // open, whose controls a tap is meant for.
-      if (!document.querySelector('[role="dialog"]')) {
+      // At rest a tap on the background brings the tab and nothing else. A
+      // tap on something that does a thing (an event, a button, a link) does
+      // it as well: the screen is awake, so the tap was meant for it, and
+      // eating it made a second tap the only way in. Nor is a tap eaten while
+      // a window is open, whose controls it is meant for.
+      if (!document.querySelector('[role="dialog"]') && !isTapTarget(e.target)) {
         e.stopPropagation();
         swallowRestOfTap();
       }

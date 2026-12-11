@@ -37,7 +37,7 @@ jest.mock('@/lib/utils/sharedGet', () => ({
 }));
 
 import { AppShell } from '../AppShell';
-import { DOCK_WALL_MS, MENU_TAB_MS } from '../Dock';
+import { DOCK_WALL_MS, MENU_TAB_MS, isTapTarget } from '../Dock';
 import { resetSceneryOnCache } from '@/lib/hooks/useSceneryOn';
 
 const AUTO_HIDE = 'prism:auto-hide-ui';
@@ -114,30 +114,62 @@ describe('the dock on a dashboard and Auto-hide navigation (#1232)', () => {
   });
 });
 
-// #1446: nothing at rest; a tap brings the Menu tab and does nothing else; the
-// tab, tapped or pulled up, opens the dock as a drawer.
+// #1446: nothing at rest; a tap brings the Menu tab; the tab, tapped or pulled
+// up, opens the dock as a drawer. A tap on the background does nothing else;
+// a tap on a control presses it as well, since the screen is awake.
 describe('the Menu tab on the wall (#1446)', () => {
   const pressed = jest.fn();
+  const background = jest.fn();
   async function wall() {
     window.localStorage.setItem(AUTO_HIDE, 'true');
-    const view = render(<AppShell dock="wall" showWallpaper><button type="button" data-page-button onClick={pressed}>Done</button></AppShell>);
+    const view = render(
+      <AppShell dock="wall" showWallpaper>
+        {/* A widget's body: it hears clicks, but is not itself a control. */}
+        <div data-page-background onClick={background}>
+          <span data-page-text>Nothing to press here</span>
+          <button type="button" data-page-button onClick={pressed}>Done</button>
+          <div role="button" tabIndex={0} data-page-chip onClick={pressed}><span data-page-chip-title>An event</span></div>
+        </div>
+      </AppShell>,
+    );
     await act(async () => { await settingsAnswer; await Promise.resolve(); await Promise.resolve(); });
     return view.container;
   }
   const tab = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-dock-menu]')!;
   const tapOn = (el: Element) => { fireEvent.pointerDown(el); fireEvent.pointerUp(el); fireEvent.click(el); };
-  beforeEach(() => pressed.mockClear());
+  beforeEach(() => { pressed.mockClear(); background.mockClear(); });
 
-  it('at rest the tab is off screen; a tap brings it up and does not press what is under it', async () => {
+  it('at rest the tab is off screen; a tap on the background brings it up and does nothing else', async () => {
     const c = await wall();
     expect(tab(c).hasAttribute('data-shown')).toBe(false);
     expect(tab(c).className).toContain('translate-y-full');
-    tapOn(c.querySelector('[data-page-button]')!);
-    expect(pressed).not.toHaveBeenCalled();
+    tapOn(c.querySelector('[data-page-text]')!);
+    expect(background).not.toHaveBeenCalled();
     expect(tab(c).hasAttribute('data-shown')).toBe(true);
     expect(dock(c)!.getAttribute('aria-hidden')).toBe('true');
     // With the tab up, the next tap does what it says.
     act(() => { jest.advanceTimersByTime(1000); });
+    tapOn(c.querySelector('[data-page-text]')!);
+    expect(background).toHaveBeenCalledTimes(1);
+  });
+
+  it('at rest, with the screen awake, a tap on a button presses it the first time, and brings the tab', async () => {
+    const c = await wall();
+    tapOn(c.querySelector('[data-page-button]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(tab(c).hasAttribute('data-shown')).toBe(true);
+    expect(dock(c)!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('at rest, a tap on an event chip (role=button), even on its title, opens it the first time', async () => {
+    const c = await wall();
+    tapOn(c.querySelector('[data-page-chip-title]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('a background tap swallowed at rest does not eat the next tap on a button', async () => {
+    const c = await wall();
+    tapOn(c.querySelector('[data-page-text]')!);
     tapOn(c.querySelector('[data-page-button]')!);
     expect(pressed).toHaveBeenCalledTimes(1);
   });
@@ -172,11 +204,38 @@ describe('the Menu tab on the wall (#1446)', () => {
     expect(tab(c).hasAttribute('data-shown')).toBe(false);
   });
 
-  it('a tap that wakes a resting screen only wakes it: no tab', async () => {
+  it('a tap that wakes a resting screen only wakes it: no tab, on a button or the background', async () => {
+    // The dock leaves a resting screen's tap to the screensaver, which eats the
+    // rest of it so it presses nothing (#1112, useIdleDetection.test.tsx).
     const c = await wall();
     resting = true;
     fireEvent.pointerDown(c.querySelector('[data-page-button]')!);
     expect(tab(c).hasAttribute('data-shown')).toBe(false);
+    fireEvent.pointerDown(c.querySelector('[data-page-text]')!);
+    expect(tab(c).hasAttribute('data-shown')).toBe(false);
+  });
+});
+
+describe('what a tap on the wall is meant for', () => {
+  const html = (markup: string) => { document.body.innerHTML = markup; return document.body; };
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('a control, or anything inside one, is', () => {
+    const b = html('<button><span id="in">Open</span></button><a href="/x" id="a">x</a><input id="i"><div role="button"><b id="chip">Event</b></div>');
+    for (const id of ['in', 'a', 'i', 'chip']) expect(isTapTarget(b.querySelector(`#${id}`))).toBe(true);
+  });
+
+  it('an event on the Today arc, marked as one, is', () => {
+    const b = html('<svg><circle id="bead" data-tap-target></circle></svg><div data-tap-target><span id="label">Swim</span></div>');
+    expect(isTapTarget(b.querySelector('#bead'))).toBe(true);
+    expect(isTapTarget(b.querySelector('#label'))).toBe(true);
+  });
+
+  it('the background is not, nor a link with nowhere to go, nor nothing at all', () => {
+    const b = html('<main><p id="p">Text</p><a id="bare">no href</a><div id="cell" class="cursor-pointer"></div></main>');
+    for (const id of ['p', 'bare', 'cell']) expect(isTapTarget(b.querySelector(`#${id}`))).toBe(false);
+    expect(isTapTarget(null)).toBe(false);
+    expect(isTapTarget(window)).toBe(false);
   });
 });
 
