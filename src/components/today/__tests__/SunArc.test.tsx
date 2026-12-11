@@ -3,9 +3,8 @@
  */
 /**
  * The day as the sun's path (#909): today's timed events are beads on the
- * line, those still ahead also carry a label. Both open the event, and both
- * are marked as tap targets, so on the wall a first tap on one opens it even
- * while the dock is tucked away.
+ * line, those still ahead also carry a label. Only today's: the arc picks them
+ * from every loaded event once (useEventsToday), not on every render.
  */
 import { render } from '@testing-library/react';
 import { SunArc } from '../SunArc';
@@ -43,20 +42,11 @@ const events = [
 const now = chicago(17, 10);
 
 describe('the sun arc', () => {
-  it("draws only today's events, and marks each bead and label as something a tap opens", () => {
+  it("draws only today's events: a bead for each, a label for those still ahead", () => {
     const { container } = render(<SunArc events={events} now={now} onOpenEvent={jest.fn()} />);
     const beads = [...container.querySelectorAll('[data-arc-bead-hit]')];
     expect(beads.map((b) => b.getAttribute('data-title')).sort()).toEqual(['Breakfast club', 'Swim practice']);
-    expect(beads.every((b) => b.hasAttribute('data-tap-target'))).toBe(true);
     const labels = [...container.querySelectorAll('[data-arc-label]')];
     expect(labels.map((l) => l.textContent)).toEqual([expect.stringContaining('Swim practice')]);
-    expect(labels.every((l) => l.hasAttribute('data-tap-target'))).toBe(true);
-  });
-
-  it('with nothing to open, nothing is marked as a tap target', () => {
-    const { container } = render(<SunArc events={events} now={now} />);
-    expect(container.querySelectorAll('[data-arc-bead-hit]')).toHaveLength(0);
-    expect(container.querySelectorAll('[data-arc-label]').length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('[data-tap-target]')).toHaveLength(0);
   });
 });

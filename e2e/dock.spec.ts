@@ -4,7 +4,7 @@ import { getSeededParentId } from './helpers/auth';
 import { TODAY_TEMPLATE, DEFAULT_TEMPLATE } from '../src/lib/constants/layoutTemplates';
 import { deleteLayout } from './helpers/cleanup';
 import { onCanvas } from './helpers/canvasEditor';
-import { openDock, tapBackground } from './helpers/dock';
+import { openDock } from './helpers/dock';
 
 /**
  * The dock on the wall (#922, #1446): nothing at rest, the Menu tab on a tap,
@@ -61,7 +61,7 @@ test.describe('the dock on the wall', () => {
       try {
         await expect(page.locator('[data-dock-menu]')).toHaveCount(0);
         await expect(page.locator('[data-dock]')).toHaveAttribute('data-dock-mode', 'page');
-        await tapBackground(page);
+        await page.mouse.click(viewport.width / 2, viewport.height / 2);
         await page.clock.runFor(11_000);
         await expect(page.locator('[data-dock]')).not.toHaveAttribute('aria-hidden', 'true');
         const m = await dockAndFoot(page, '[data-today-scene]');
@@ -101,7 +101,7 @@ test.describe('the dock on the wall', () => {
         await expect(page.locator('aside')).toHaveCount(0); // no rail on the wall
         const clockBefore = await page.locator('[data-today-clock]').boundingBox();
 
-        await tapBackground(page);
+        await page.mouse.click(viewport.width / 2, viewport.height / 2);
         await expect(page.locator('[data-dock-menu]')).toBeVisible();
         await page.locator('[data-dock-menu]').click();
         await expect(page.locator('[data-dock]')).not.toHaveAttribute('aria-hidden', 'true');
@@ -128,7 +128,7 @@ test.describe('the dock on the wall', () => {
         await expect(page.locator('[data-dock]')).toHaveAttribute('aria-hidden', 'true');
         await expect(page.locator('[data-dock-menu]')).toBeHidden();
         // A tap brings the tab back up.
-        await tapBackground(page);
+        await page.mouse.click(viewport.width / 2, viewport.height / 2);
         await expect(page.locator('[data-dock-menu]')).toBeVisible();
         await page.waitForTimeout(400); // its slide up
 

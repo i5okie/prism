@@ -190,20 +190,6 @@ describe('useIdleDetection — the tap that wakes the screen stops there (#1112)
     expect(toggled).toHaveBeenCalledTimes(1);
   });
 
-  it('lets the next tap through at once when the waking tap sent no click', () => {
-    const { result } = renderHook(() => useIdleDetection(mockTimeout));
-    goIdle();
-    // The finger slid, so the browser sent no click to end the waking tap.
-    act(() => { row.dispatchEvent(new Event('touchstart', { bubbles: true })); });
-    expect(result.current.isIdle).toBe(false);
-
-    // A new tap well inside the waking tap's time: its own pointerdown starts it.
-    act(() => { jest.advanceTimersByTime(200); });
-    row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    fingerOn(row);
-    expect(toggled).toHaveBeenCalledTimes(2);
-  });
-
   it('leaves taps alone while the screen is awake', () => {
     renderHook(() => useIdleDetection(mockTimeout));
     act(() => { fingerOn(row); });

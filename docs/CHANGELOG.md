@@ -12,7 +12,6 @@ All notable changes to Prism are documented in this file.
 
 ### Fixed
 
-- **On the wall, the first tap on an event opens it.** With the dock tucked out of sight, a tap on an event, a button or a link does what it says and brings up the **Menu** tab as well; before, that tap only brought the tab, and a second one was needed. A tap on the background still only brings the tab, and a tap that wakes an idle screen, or one in Away or Babysitter mode, still only wakes it.
 - **Glance is quicker to draw on a wall tablet.** The coming days, today's list and the sun arc sort events into days once, and only events near those days are converted to the display timezone, instead of every event for every day on every redraw. On a slow tablet that was about a quarter of a second each time the screen changed.
 - **Outbound requests connect to the address that was checked.** Calendar feeds, photo servers and recipe sites are reached at the address Prism checked, CalDAV and CardDAV requests get the same check on every redirect and link, and the recipe importer's browser fallback opens no WebSockets and starts only for a parent. (#1530)
 - **Photos from a photo server are served only as pictures or videos.** Anything else the server sends back, such as a web page, gets an error instead of being passed to the browser. A photo server on the home network is also followed only on the address it was added with. ([#1524](https://github.com/sandydargoport/prism/issues/1524))

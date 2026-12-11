@@ -20,7 +20,6 @@ import { dockLayout, DOCK_SIZE_NARROW, MORE_TILE, PHONE_CARDS_EVENT, PHONE_REORD
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useCalmIdle, isScreenResting } from '@/components/screensaver/calmMode';
 import { swallowRestOfTap } from '@/lib/hooks/useIdleDetection';
-import { isTapTarget } from '@/lib/wall/tapTargets';
 import { useHiddenPages } from '@/lib/hooks/useHiddenPages';
 import { scopedHref, isNavActive, RETURN_PARAM } from '@/lib/utils/dashboardScope';
 import { useReturnSlug } from '@/lib/hooks/useReturnSlug';
@@ -202,9 +201,8 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
   const settingsItem = more.find((i) => i.href === '/settings');
   const pages = more.filter((i) => i.href !== '/settings');
 
-  // The wall (#1446): nothing at rest. A tap brings up the Menu tab; on the
-  // background it does nothing else, on a control it presses it too. The
-  // tab, tapped or pulled up, opens the dock as a drawer.
+  // The wall (#1446): nothing at rest. A tap brings up the Menu tab and does
+  // nothing else; the tab, tapped or pulled up, opens the dock as a drawer.
   // The tab goes after MENU_TAB_MS of quiet, the dock after DOCK_WALL_MS.
   const [shown, setShown] = React.useState(mode === 'page');
   const [tab, setTab] = React.useState(false);
@@ -236,12 +234,9 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       if (isScreenResting()) return;
       if (stage.current === 'dock') { openDock(); return; }
       if (stage.current === 'tab') { showTab(); return; }
-      // At rest a tap on the background brings the tab and nothing else. A
-      // tap on something that does a thing (an event, a button, a link) does
-      // it as well: the screen is awake, so the tap was meant for it, and
-      // eating it made a second tap the only way in. Nor is a tap eaten while
-      // a window is open, whose controls it is meant for.
-      if (!document.querySelector('[role="dialog"]') && !isTapTarget(e.target)) {
+      // At rest the tap brings the tab and nothing else, unless a window is
+      // open, whose controls a tap is meant for.
+      if (!document.querySelector('[role="dialog"]')) {
         e.stopPropagation();
         swallowRestOfTap();
       }
