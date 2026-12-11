@@ -1262,7 +1262,9 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
   /* As tall as its row (above). */
   height: auto;
   min-height: 44px;
-  font-size: 18px;
+  /* With the keys (KEYBOARD_HEIGHT_VH, a share of the screen's height):
+     about 30px on a 1080px screen, where 18px read as tiny across a room. */
+  font-size: clamp(20px, 2.8vh, 32px);
   background: hsl(var(--secondary));
   border-bottom: 2px solid hsl(var(--border));
   border-radius: 6px;
@@ -1281,7 +1283,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-action {
   background: hsl(var(--muted));
-  font-size: 20px;
+  font-size: clamp(22px, 3vh, 34px);
 }
 
 .dark [data-virtual-keyboard] .hg-theme-default .hg-button {
@@ -1305,7 +1307,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-mic,
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-dismiss {
   flex-grow: 1;
-  font-size: 20px;
+  font-size: clamp(22px, 3vh, 34px);
 }
 
 /**
