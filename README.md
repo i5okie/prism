@@ -1,139 +1,82 @@
-<h1 align="center">Prism</h1>
+# Prism fork — build & deploy to gateway-2
 
-<p align="center"><b>Your family's day, on the wall.</b><br>
-A self-hosted family display for calendars, chores, meals and shopping. No subscription, no account. Your data stays in your house.</p>
+## 1. Add the workflow to the fork
 
-<p align="center">
-  <a href="https://sandydargoport.github.io/prism/">Website</a> ·
-  <a href="https://sandydargoport.github.io/prism/getting-started/install/">Install</a> ·
-  <a href="https://sandydargoport.github.io/prism/screenshots/">Screenshots</a> ·
-  <a href="https://sandydargoport.github.io/prism/CHANGELOG/">Changelog</a> ·
-  <a href="https://github.com/sandydargoport/prism/discussions">Discussions</a>
-</p>
+Copy `docker-publish.yml` to `.github/workflows/docker-publish.yml` in the
+fork (replacing upstream's release-triggered version). Push to the
+`perf-fixes` branch (or run it manually via Actions → workflow_dispatch).
 
-<p align="center">
-  <a href="https://github.com/sandydargoport/prism/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/sandydargoport/prism?style=flat-square&color=2b5ea7"></a>
-  <a href="https://github.com/sandydargoport/prism/releases"><img alt="Release" src="https://img.shields.io/github/v/release/sandydargoport/prism?style=flat-square&color=2b5ea7"></a>
-  <a href="#home-assistant-add-on"><img alt="Home Assistant add-on" src="https://img.shields.io/badge/Home_Assistant-add--on-2b5ea7?style=flat-square&logo=homeassistant&logoColor=white"></a>
-  <a href="https://github.com/sandydargoport/prism/pkgs/container/prism"><img alt="Docker amd64 and arm64" src="https://img.shields.io/badge/docker-amd64_%7C_arm64-2b5ea7?style=flat-square&logo=docker&logoColor=white"></a>
-  <a href="LICENSE"><img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm_NC_1.0-2b5ea7?style=flat-square"></a>
-</p>
+It builds `linux/arm64` on a native ARM runner and pushes to
+`ghcr.io/<owner>/prism` with tags: `perf-fixes`, `sha-<short>`, and
+`latest`. First build is slow (Next.js, cold cache); later builds reuse the
+GitHub Actions layer cache.
 
-<p align="center"><sub>Wall, tablet and phone · Raspberry Pi 4 or newer · English and German · PIN sign-in, no accounts · one anonymous update check, off with one switch</sub></p>
+Note: GitHub disables Actions on forks by default until you enable them
+(Actions tab → "I understand my workflows, enable them"). Also check the
+fork's other inherited workflows (ci.yml etc.) — they may run on push too;
+disable any you don't want burning minutes.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/demos/hero-dark.png">
-    <img src="docs/demos/hero-light.png" width="900" alt="Prism on a wall display, a tablet and a phone">
-  </picture>
-</p>
+## 2. Make the package pullable
 
-## On the wall, and in every pocket
+GHCR packages are **private by default**, even from a public repo. After the
+first successful build:
 
-<table>
-  <tr>
-    <td width="70%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/demos/hero-wall-dark.png">
-        <img src="docs/demos/hero-wall-light.png" alt="The wall display: today's events, the weather and upcoming birthdays">
-      </picture>
-    </td>
-    <td width="30%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/demos/hero-phone-dark.png">
-        <img src="docs/demos/hero-phone-light.png" alt="The phone: calendar, bus, chores, tasks and shopping as cards">
-      </picture>
-    </td>
-  </tr>
-  <tr>
-    <td>A screen in the kitchen shows what is on today, the weather and whose birthday is coming up. When nobody is using it, it turns into a photo frame.</td>
-    <td>Everyone in the house gets the same calendar, chores and lists on their phone, installed as an app.</td>
-  </tr>
-</table>
+- GitHub profile → Packages → `prism` → Package settings → Change
+  visibility → **Public**. Then gateway-2 can pull with no credentials.
+- Or keep it private and authenticate the VM:
+  `docker login ghcr.io -u <owner>` with a classic PAT that has
+  `read:packages`. Public is simpler and the image contains no secrets
+  (telemetry URL build-arg is deliberately not passed).
 
-## What it replaces
+Also link the package to the fork repo in package settings if it isn't
+auto-linked, so permissions inherit correctly.
 
-| Instead of | Prism gives you |
-|---|---|
-| A paid wall-calendar subscription | Google, iCloud and iCal calendars on a screen you already own |
-| A chore chart app | Chores and reminders with points that add up to goals |
-| A shopping list app | Shared lists grouped by category, a barcode scanner, and a push to your Kroger-family store cart |
-| A digital photo frame | Your OneDrive or uploaded photos behind the day, and a photo slideshow when idle |
+## 3. Deploy on gateway-2
 
-## Works together
-
-- Add a recipe's ingredients to the shopping list, then send the list to your store's cart with one tap.
-- Kids tick off chores on the wall and a parent approves them. The points go toward a reward the kid picked.
-- Your photos fill the wall when the house is quiet, and the places you have been show up as pins on a globe.
-
-## Quick start
-
-<details id="home-assistant-add-on">
-<summary><b>Home Assistant add-on</b> (no terminal)</summary>
-
-In Home Assistant, go to **Settings → Add-ons → Add-on store**, open the **⋮** menu in the top right, choose **Repositories**, and paste:
-
-```
-https://github.com/sandydargoport/prism
-```
-
-Find **Prism** in the store, click **Install**, then click **Start** on the Info tab. The add-on brings its own Postgres and Redis and keeps everything under Home Assistant's `/data`, so updates and snapshots keep your history. The add-on's options and troubleshooting are in [`ha-app/README.md`](ha-app/README.md).
-
-</details>
-
-<details>
-<summary><b>Pre-built Docker image</b> (any Linux machine, NAS or Raspberry Pi)</summary>
+Prism lives at `/opt/services/prism` (compose: app + Postgres + Redis, app
+bound to 100.121.205.6:3000, HTTPS via Tailscale Serve :8443).
 
 ```bash
-curl -O https://raw.githubusercontent.com/sandydargoport/prism/master/docker-compose.yml
-curl -O https://raw.githubusercontent.com/sandydargoport/prism/master/.env.example
-cp .env.example .env
-docker compose up -d
+cd /opt/services/prism
+
+# Back up the DB first (frontend-only patch, but cheap insurance)
+sudo docker compose exec -T db pg_dump -U prism prism > prism-backup-$(date +%Y%m%d).sql
+# (adjust user/db names to match .env if different)
+
+# Point the app service at the fork image, pinned to the sha tag you tested:
+#   image: ghcr.io/<owner>/prism:sha-abc1234
+# (edit docker-compose.yml; keep the upstream line commented for rollback)
+
+sudo docker compose pull app
+sudo docker compose up -d app
+sudo docker compose logs -f app   # watch for healthy startup / migrations
 ```
 
-</details>
+Verify: https://gateway-2.tail8ebd9d.ts.net:8443 loads, then test on the
+rooted Skylight (Fully Kiosk reload). Pinning the `sha-` tag rather than
+`latest`/`perf-fixes` means a new push never changes prod until you
+deliberately bump the tag.
 
-<details>
-<summary><b>Build it yourself</b></summary>
+## 4. Rollback
+
+Edit the image line back to upstream (`ghcr.io/sandydargoport/prism`, or
+whatever tag was running before), then:
 
 ```bash
-git clone https://github.com/sandydargoport/prism.git
-cd prism
-bash scripts/install.sh
+sudo docker compose pull app && sudo docker compose up -d app
 ```
 
-</details>
+DB restore only if a migration went wrong:
+`sudo docker compose exec -T db psql -U prism prism < prism-backup-YYYYMMDD.sql`
+(with the app stopped). Frontend perf patches shouldn't touch the schema.
 
-Then open **<http://localhost:3000>** (on Home Assistant, use the port 3000 link in the add-on panel). The setup wizard walks you through adding your family, giving each person a PIN, adding a calendar and picking a look. If you would like to try it with a made-up family first, set `PRISM_DEMO_SEED=true` in `.env` before the first start. Every demo account uses the PIN `1234`.
+## Gotchas
 
-The [install guide](https://sandydargoport.github.io/prism/getting-started/install/) covers HTTPS, the Raspberry Pi and troubleshooting.
-
-## Before you install
-
-- **What does it cost?** Nothing. There is no paid tier and you never make an account.
-- **What is the licence?** Prism is free for personal and non-commercial use under the [PolyForm Noncommercial 1.0.0](LICENSE) licence. You can run it, change it and share it; you cannot sell it or run it as a paid service.
-- **Where does the data live?** It lives on your own machine, in a Postgres database next to the app. You can export it from **Settings → Backup**.
-- **What does it contact?** It talks to the services you switch on (calendars, photos, weather, grocery) and makes one anonymous update check a week, which you can turn off. The [telemetry page](https://sandydargoport.github.io/prism/features/TELEMETRY/) lists exactly what that check sends.
-- **What if the project stops?** Your install keeps working, because it does not depend on any server of ours.
-- **What screen do I need?** Anything with a web browser will do: a TV or monitor on the wall, a tablet or a phone.
-
-## Documentation
-
-- [Get started](https://sandydargoport.github.io/prism/getting-started/install/) covers installing, first-time setup and updating.
-- The [user guide](https://sandydargoport.github.io/prism/HELP/) has a page for each feature: calendar, chores, shopping, recipes, photos and the phone app, among others.
-- [Integrations](https://sandydargoport.github.io/prism/home-assistant/) explains Home Assistant, iCloud, Kroger and the voice API.
-- The [changelog](https://sandydargoport.github.io/prism/CHANGELOG/) lists every release.
-
-## Behind the project
-
-Prism started as one family's wall display. It connects to the calendars and apps the family already used, and it costs nothing per month.
-
-## Contributing
-
-Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. Ideas and questions go to [Discussions](https://github.com/sandydargoport/prism/discussions), and security problems are covered in [SECURITY.md](SECURITY.md).
-
-<sub>[![Test Install](https://github.com/sandydargoport/prism/actions/workflows/test-install.yml/badge.svg)](https://github.com/sandydargoport/prism/actions/workflows/test-install.yml)</sub>
-
-## Acknowledgments
-
-Built with Claude Code.
+- Upstream Dockerfile is multi-stage node:24-alpine; no build args are
+  required. `PRISM_TELEMETRY_URL` defaults empty — do not pass upstream's
+  telemetry endpoint. `PRISM_GIT_SHA` is passed by the workflow so the
+  running commit is identifiable.
+- The image includes Chromium (Puppeteer) — it's chunky; first pull on
+  gateway-2 will take a bit.
+- If the fork is made private, `ubuntu-24.04-arm` runners may not be
+  available/free — switch to `ubuntu-latest` + QEMU (see workflow comments).
