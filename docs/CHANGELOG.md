@@ -12,6 +12,7 @@ All notable changes to Prism are documented in this file.
 
 ### Fixed
 
+- **Photos are shown whole.** Behind the dashboard and in the photo frame, a photo of a different shape than the screen, such as a portrait or a 4:3 phone photo, is no longer cropped, which often cut off the top of it. It sits in the middle, over a dimmed, blurred copy of itself that fills the rest of the screen. A photo already the screen's shape still fills it.
 - **The on-screen keyboard fills its space.** Its rows share the keyboard's height, so on a large screen the keys are taller and there is no empty band under the space bar.
 - **Glance is quicker to draw on a wall tablet.** The coming days, today's list and the sun arc sort events into days once, and only events near those days are converted to the display timezone, instead of every event for every day on every redraw. On a slow tablet that was about a quarter of a second each time the screen changed.
 - **Outbound requests connect to the address that was checked.** Calendar feeds, photo servers and recipe sites are reached at the address Prism checked, CalDAV and CardDAV requests get the same check on every redirect and link, and the recipe importer's browser fallback opens no WebSockets and starts only for a parent. (#1530)
