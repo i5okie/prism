@@ -263,6 +263,86 @@ export function eventOccursOnDisplayDay(
   return displayStart < dayEnd && displayEnd > dayStart;
 }
 
+function previousDateKey(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return getUtcDateKey(new Date(Date.UTC(year!, month! - 1, day! - 1)));
+}
+
+/**
+ * The displayed calendar days an event covers, as a range of yyyy-MM-dd keys
+ * (both ends included), or null when it covers none. A day is in the range
+ * exactly when eventOccursOnDisplayDay says so, but the event goes through
+ * the timezone once, not once per day it is asked about: on a wall tablet each
+ * conversion costs tens of microseconds, and a week of days times a couple of
+ * hundred events was a quarter of a second.
+ */
+export function eventDisplayDayRange(
+  start: Date | number,
+  end: Date | number,
+  allDay: boolean,
+  timeZone?: string,
+): { first: string; last: string } | null {
+  const eventStart = new Date(start);
+  const eventEnd = new Date(end);
+  if (Number.isNaN(eventStart.getTime()) || Number.isNaN(eventEnd.getTime())) return null;
+
+  if (allDay) {
+    // Floating dates, read in UTC; the end key is exclusive.
+    return {
+      first: getUtcDateKey(eventStart),
+      last: previousDateKey(getAllDayExclusiveEndKey(eventStart, eventEnd)),
+    };
+  }
+
+  // A day counts when the event starts before that day ends and ends after it
+  // starts. So the first day is the one the start falls on, and the last is
+  // the one holding the instant before the end: an event that ends exactly at
+  // midnight does not reach into the next day.
+  const first = format(toDisplayDate(eventStart, timeZone), 'yyyy-MM-dd');
+  const last = format(new Date(toDisplayDate(eventEnd, timeZone).getTime() - 1), 'yyyy-MM-dd');
+  return last >= first ? { first, last } : null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Sort events into the displayed days they occur on: one list per entry of
+ * `days`, each in the order of `events`, by the same rule as
+ * eventOccursOnDisplayDay. Events far outside the days are dropped on their
+ * raw timestamps before any timezone work, and each one left is converted
+ * once, so a week of days over two months of events costs a few dozen
+ * conversions instead of thousands.
+ */
+export function bucketEventsByDisplayDay<T extends { startTime: Date | number; endTime: Date | number; allDay: boolean }>(
+  events: readonly T[],
+  days: readonly Date[],
+  timeZone?: string,
+): T[][] {
+  const keys = days.map((day) => format(day, 'yyyy-MM-dd'));
+  const buckets = keys.map(() => [] as T[]);
+  if (keys.length === 0) return buckets;
+
+  // A zone's midnight is never more than 26 hours from the device's, and an
+  // all-day date is never more than a day from its UTC instant, so three days
+  // either side keeps every event that could land on one of the days.
+  const times = days.map((day) => day.getTime());
+  const lo = Math.min(...times) - 3 * DAY_MS;
+  const hi = Math.max(...times) + 3 * DAY_MS;
+
+  for (const event of events) {
+    const startMs = new Date(event.startTime).getTime();
+    const endMs = new Date(event.endTime).getTime();
+    if (endMs < lo || startMs > hi) continue;
+    const range = eventDisplayDayRange(startMs, endMs, event.allDay, timeZone);
+    if (!range) continue;
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i]!;
+      if (key >= range.first && key <= range.last) buckets[i]!.push(event);
+    }
+  }
+  return buckets;
+}
+
 /**
  * Convert date/time fields entered in the selected display timezone into the
  * real instant that should be persisted. This is the inverse of
