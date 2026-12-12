@@ -45,6 +45,50 @@ describe('CalDAV VEVENT times', () => {
     expect(ev!.startTime.toISOString()).toBe('2026-09-10T00:00:00.000Z'); // 09:00 JST
   });
 
+  // A zone's rules change (British Columbia stayed on daylight time in 2026)
+  // and a server keeps sending its old definition: the tz database knows the
+  // zone by its name, so it wins. This one says Chicago never moves its clocks.
+  const STALE_CHICAGO = [
+    'BEGIN:VTIMEZONE', 'TZID:America/Chicago', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:-0600', 'TZOFFSETTO:-0600', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE',
+  ];
+  const withZone = (zone: string[], ...lines: string[]) =>
+    ['BEGIN:VCALENDAR', 'VERSION:2.0', ...zone, 'BEGIN:VEVENT', ...lines, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+
+  it('reads an IANA TZID by the tz database, not a stale VTIMEZONE the object carries', async () => {
+    const [ev] = await read(withZone(STALE_CHICAGO,
+      'UID:s@example.com', 'DTSTART;TZID=America/Chicago:20260910T090000',
+      'DTEND;TZID=America/Chicago:20260910T100000', 'SUMMARY:Stale zone'));
+    expect(ev!.startTime.toISOString()).toBe('2026-09-10T14:00:00.000Z'); // 09:00 CDT
+    expect(ev!.endTime.toISOString()).toBe('2026-09-10T15:00:00.000Z');
+  });
+
+  it('expands a series under a stale VTIMEZONE at the wall time, keeping the older ids', async () => {
+    const evs = await read(withZone(STALE_CHICAGO,
+      'UID:sw@example.com', 'DTSTART;TZID=America/Chicago:20261022T090000',
+      'DTEND;TZID=America/Chicago:20261022T093000', 'RRULE:FREQ=WEEKLY;COUNT=3', 'SUMMARY:Weekly'),
+    'America/Chicago', new Date('2026-11-30T00:00:00Z'));
+    expect(evs.map((e) => e.startTime.toISOString())).toEqual([
+      '2026-10-22T14:00:00.000Z', // 09:00 CDT
+      '2026-10-29T14:00:00.000Z',
+      '2026-11-05T15:00:00.000Z', // 09:00 CST, after fall-back
+    ]);
+    // Rows stored before the fix were keyed on the stale instant; sync
+    // matches them through the older id.
+    expect(evs[0]!.uid).toBe('sw@example.com_2026-10-22T14:00:00.000Z');
+    expect(evs[0]!.legacyUid).toBe('sw@example.com_2026-10-22T15:00:00.000Z');
+    expect(evs[2]!.legacyUid).toBeUndefined();
+  });
+
+  it('reads a TZID that is not an IANA name with the object\'s own VTIMEZONE', async () => {
+    const [ev] = await read(withZone([
+      'BEGIN:VTIMEZONE', 'TZID:Custom Plus Two', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+      'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0200', 'END:STANDARD', 'END:VTIMEZONE',
+    ], 'UID:c@example.com', 'DTSTART;TZID=Custom Plus Two:20260910T090000',
+    'DTEND;TZID=Custom Plus Two:20260910T100000', 'SUMMARY:Custom'));
+    expect(ev!.startTime.toISOString()).toBe('2026-09-10T07:00:00.000Z');
+  });
+
   it('keeps a UTC time as that instant', async () => {
     const [ev] = await read(ics('UID:u@example.com', 'DTSTART:20260910T090000Z', 'DTEND:20260910T100000Z', 'SUMMARY:UTC'));
     expect(ev!.startTime.toISOString()).toBe('2026-09-10T09:00:00.000Z');
