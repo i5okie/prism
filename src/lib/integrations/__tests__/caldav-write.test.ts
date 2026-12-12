@@ -183,6 +183,24 @@ describe('applyCalDAVEventChanges', () => {
     expect(lines(out)).toContain('DTEND;TZID=Custom Plus Two:20261110T130000');
   });
 
+  it('converts an IANA TZID by the tz database, not a stale VTIMEZONE the object carries', () => {
+    // This definition says Chicago never moves its clocks.
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VTIMEZONE', 'TZID:America/Chicago', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+      'TZOFFSETFROM:-0600', 'TZOFFSETTO:-0600', 'END:STANDARD', 'END:VTIMEZONE',
+      'BEGIN:VEVENT', 'UID:z@example.com', 'SUMMARY:Call',
+      'DTSTART;TZID=America/Chicago:20260910T090000', 'DTEND;TZID=America/Chicago:20260910T100000',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const out = applyCalDAVEventChanges(ics, 'z@example.com', { times: {
+      startTime: new Date('2026-09-10T16:30:00Z'), // 11:30 CDT
+      endTime: new Date('2026-09-10T17:30:00Z'),
+      allDay: false,
+    } }, TZ, NOW)!;
+    expect(lines(out)).toContain('DTSTART;TZID=America/Chicago:20260910T113000');
+    expect(lines(out)).toContain('DTEND;TZID=America/Chicago:20260910T123000');
+    expect(lines(out)).toContain('TZOFFSETTO:-0600'); // the object's VTIMEZONE is left alone
+  });
+
   it('keeps an IANA TZID that has no VTIMEZONE', () => {
     const ics = simple('DTSTART;TZID=Asia/Tokyo:20261110T090000', 'DTEND;TZID=Asia/Tokyo:20261110T100000');
     const out = applyCalDAVEventChanges(ics, 's@example.com', { times: {
