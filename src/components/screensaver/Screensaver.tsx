@@ -2,8 +2,6 @@
 
 import { PhotoCaption } from '@/components/layout/PhotoCaption';
 import { focalOf } from '@/lib/photos/focalPoint';
-import { CENTRED, photoFrame } from '@/lib/photos/frame';
-import { coveredRects } from '@/lib/photos/frameDom';
 import { PhotoStage } from '@/components/layout/PhotoStage';
 import { usePhotoTone } from '@/components/layout/WallpaperBackground';
 import { waterVars } from '@/lib/design/water';
@@ -215,11 +213,10 @@ export function Screensaver() {
         {src && (
           <PhotoStage
             src={src}
-            frameFor={(url) => {
-              // Frame the subject clear of the screensaver's widgets (#957).
+            focalFor={(url) => {
+              // Where the subject is, for the zoom's anchor (#956).
               const p = pinnedId ? undefined : photos.find((x) => url.endsWith(`/${x.id}/file`));
-              if (!p?.width || !p.height) return CENTRED;
-              return photoFrame({ aspect: p.width / p.height, screen: { width: window.innerWidth, height: window.innerHeight }, covered: coveredRects(), focal: focalOf(p) });
+              return p ? focalOf(p) : undefined;
             }}
             zoomMs={pinnedId || screensaverInterval === 0 ? 0 : screensaverInterval * 1000}
           />

@@ -8,6 +8,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { TodayList } from '../TodayList';
 import type { CalendarEvent } from '@/types/calendar';
+import { getWallClockFormatter } from '@/lib/utils/timeFormat';
 
 jest.mock('@/components/providers', () => ({
   useTimeFormat: () => ({ timeFormat: '12h', displayTimezone: 'America/Chicago' }),
@@ -48,5 +49,22 @@ describe('the Today list', () => {
     const ended = group('earlierToday')!.querySelectorAll('[data-today-later-row][data-past]');
     expect(ended).toHaveLength(1);
     expect(rows('laterToday').some((r) => r?.includes('Family Movie Night'))).toBe(true);
+  });
+});
+
+describe('the Today list on a busy calendar', () => {
+  it('re-renders without checking every loaded event against today again', () => {
+    // Two months of events around this June day, as a wall loads them.
+    const many = Array.from({ length: 200 }, (_, i) => event(`e${i}`, `Event ${i}`, -720 + i * 7, -719 + i * 7));
+    const formatter = getWallClockFormatter('America/Chicago');
+    const { rerender } = render(<TodayList events={many} now={at(9)} variant="wall" />);
+    const spy = jest.spyOn(formatter, 'formatToParts');
+    try {
+      rerender(<TodayList events={many} now={at(9, 1)} variant="wall" />);
+      // Today's date and the shown times only, not two conversions per loaded event.
+      expect(spy.mock.calls.length).toBeLessThan(20);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

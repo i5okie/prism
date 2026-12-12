@@ -10,7 +10,8 @@ import { useEffect, useState } from 'react';
 import { eventDotBackground } from '@/lib/calendar/sharedEvents';
 import { useTranslations } from 'next-intl';
 import { useTimeFormat } from '@/components/providers';
-import { eventOccursOnDisplayDay, formatBareTime, toDisplayDate } from '@/lib/utils/timeFormat';
+import { formatBareTime } from '@/lib/utils/timeFormat';
+import { useEventsToday } from '@/lib/hooks/useEventsToday';
 import { todayAgenda } from '@/lib/today/agenda';
 import type { CalendarEvent } from '@/types/calendar';
 import { cn } from '@/lib/utils';
@@ -25,8 +26,8 @@ export function TodayList({ events, now, onOpenEvent, variant, onlyNext = false 
 }) {
   const t = useTranslations('today');
   const { timeFormat, displayTimezone } = useTimeFormat();
-  const today = toDisplayDate(now, displayTimezone);
-  const { next, later, done } = todayAgenda(events, now, (e) => eventOccursOnDisplayDay(e.startTime, e.endTime, e.allDay, today, displayTimezone));
+  const todays = useEventsToday(events, now, displayTimezone);
+  const { next, later, done } = todayAgenda(todays, now, () => true);
   const time = (d: Date) => formatBareTime(d, timeFormat, displayTimezone);
   // The end says am or pm, so a range never leaves the day half to guess.
   const when = (e: CalendarEvent) => (e.allDay

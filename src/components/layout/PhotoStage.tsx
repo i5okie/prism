@@ -9,49 +9,52 @@
  * before its fade starts, so a slow load never shows a blank or half-drawn
  * frame. Under reduced motion the fade is short.
  *
+ * Each photo is shown whole, over a blurred copy of itself where it leaves
+ * the screen bare, unless it is already the screen's shape (frame.ts). Both
+ * are backgrounds of the one layer, so they fade and zoom together.
+ *
  * Each photo also zooms slowly over its whole time on screen (#955), in or
  * out by turns, anchored on its focal point (#956). Off under reduced motion
  * and below the full performance level; each swap is timed like the idle
  * fade, so a screen that cannot keep up steps down and loses the zoom.
  */
 import { useEffect, useRef, useState } from 'react';
-import { CENTRED, type Frame } from '@/lib/photos/frame';
+import { CENTRED, layerBackground, photoFrame, type Frame } from '@/lib/photos/frame';
+import { blurredCopy } from '@/lib/photos/backdrop';
+import type { FocalPoint } from '@/lib/photos/focalPoint';
 import { zoomFor, zoomOn, zoomOrigin } from '@/lib/photos/zoom';
 import { judgeMotion, usePerformanceLevel } from '@/lib/hooks/usePerformanceMode';
 
 export const CROSSFADE_MS = 2200;
 export const REDUCED_FADE_MS = 300;
-/** When a photo is framed again, once the widgets are drawn (#957). */
-export const REFRAME_MS = 1500;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Resolves once the image is decoded and ready to paint. */
-function decoded(src: string): Promise<void> {
+/** Resolves with the image once it is decoded and ready to paint. */
+function decoded(src: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.src = src;
-  if (typeof img.decode === 'function') return img.decode();
-  return new Promise((resolve, reject) => { img.onload = () => resolve(); img.onerror = reject; });
+  if (typeof img.decode === 'function') return img.decode().then(() => img);
+  return new Promise((resolve, reject) => { img.onload = () => resolve(img); img.onerror = reject; });
 }
 
-export function PhotoStage({ src, className = '', frameFor, zoomMs = 0 }: {
+/** Per photo, fixed when it first arrives so a re-render never changes it. */
+type Shown = { n: number; focal?: FocalPoint; frame: Frame; backdrop: string | null; ready: boolean };
+
+export function PhotoStage({ src, className = '', focalFor, zoomMs = 0 }: {
   src: string | null;
   className?: string;
-  /**
-   * How a photo is framed: its crop and where its subject lands (#957).
-   * Asked once, when the photo arrives, so it can measure the widgets then.
-   */
-  frameFor?: (src: string) => Frame;
+  /** Where a photo's subject is (#956), for the zoom's anchor; asked once, when it arrives. */
+  focalFor?: (src: string) => FocalPoint | undefined;
   /** How long each photo is on screen, for the zoom; 0 for no zoom. */
   zoomMs?: number;
 }) {
   const level = usePerformanceLevel();
   const zooming = zoomMs > 0 && zoomOn(level, prefersReducedMotion());
-  // Per photo: which way it zooms and where it is anchored, fixed when it
-  // first arrives so a re-render never restarts or flips it.
-  const shown = useRef(new Map<string, { n: number; frame: Frame }>());
+  // Per photo: which way it zooms, how it is fitted and its blurred copy.
+  const shown = useRef(new Map<string, Shown>());
   const count = useRef(0);
   const started = useRef(new WeakSet<Element>());
   const [front, setFront] = useState<string | null>(null);
@@ -64,12 +67,24 @@ export function PhotoStage({ src, className = '', frameFor, zoomMs = 0 }: {
     if (!src || src === frontRef.current) return;
     // Fixed now, before its layer exists: a re-render never flips or restarts it.
     if (!shown.current.has(src)) {
-      shown.current.set(src, { n: count.current++, frame: frameFor?.(src) ?? CENTRED });
+      shown.current.set(src, { n: count.current++, focal: focalFor?.(src), frame: CENTRED, backdrop: null, ready: false });
       if (shown.current.size > 8) shown.current.delete(shown.current.keys().next().value!);
     }
     let cancelled = false;
     let raf = 0;
-    decoded(src).then(() => {
+    decoded(src).then(async (img) => {
+      if (cancelled) return;
+      // Fitted from the photo itself, as the browser decoded it (so turned
+      // the right way up), and its blurred copy made, before it is shown.
+      const info = shown.current.get(src);
+      if (info && !info.ready) {
+        const screen = { width: window.innerWidth, height: window.innerHeight };
+        info.frame = photoFrame({ aspect: img.naturalWidth / Math.max(1, img.naturalHeight), screen, focal: info.focal });
+        info.backdrop = info.frame.fit === 'contain'
+          ? await blurredCopy(src, { width: img.naturalWidth, height: img.naturalHeight }, screen.width / Math.max(1, screen.height))
+          : null;
+        info.ready = true;
+      }
       if (cancelled) return;
       // The first photo has nothing under it: it simply appears (the page
       // or overlay around it does its own fade in).
@@ -88,35 +103,23 @@ export function PhotoStage({ src, className = '', frameFor, zoomMs = 0 }: {
       // Undecodable: keep what is on screen; the caller's validator skips it.
     });
     return () => { cancelled = true; cancelAnimationFrame(raf); };
-    // Only a new photo starts this; its frame is read with it.
+    // Only a new photo starts this; its focal point is read with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
-  // Once per layer, when it is attached: the crop it was given when it
-  // arrived (#957), then its zoom (#955) anchored where its subject landed.
+  // Once per layer, when it is attached: the photo, fitted as worked out
+  // when it arrived, then its zoom (#955) anchored where its subject landed.
+  // Set here rather than through React's style, so a re-render never
+  // rewrites a background the browser has already painted.
   const setUp = (url: string) => (el: HTMLDivElement | null) => {
     if (!el || started.current.has(el)) return;
     started.current.add(el);
-    const info = shown.current.get(url) ?? { n: 0, frame: CENTRED };
-    const apply = (f: Frame) => {
-      el.style.backgroundPosition = `${f.position.x.toFixed(1)}% ${f.position.y.toFixed(1)}%`;
-      el.style.transformOrigin = zoomOrigin(f.origin);
-      el.dataset.subjectX = f.origin.x.toFixed(3);
-      el.dataset.subjectY = f.origin.y.toFixed(3);
-    };
-    apply(info.frame);
-    // After a page load the first photo can arrive before the widgets are
-    // drawn, so it was framed against an empty screen. Frame it again once
-    // they are up; on a load that happens while everything is appearing.
-    if (frameFor) {
-      setTimeout(() => {
-        if (!el.isConnected) return;
-        const again = frameFor(url);
-        if (again.position.x === info.frame.position.x && again.position.y === info.frame.position.y) return;
-        info.frame = again;
-        apply(again);
-      }, REFRAME_MS);
-    }
+    const info = shown.current.get(url) ?? { n: 0, frame: CENTRED, backdrop: null, ready: true };
+    Object.assign(el.style, layerBackground(url, info.frame.fit, info.backdrop));
+    el.style.transformOrigin = zoomOrigin(info.frame.origin);
+    el.dataset.fit = info.frame.fit;
+    el.dataset.subjectX = info.frame.origin.x.toFixed(3);
+    el.dataset.subjectY = info.frame.origin.y.toFixed(3);
     if (!zooming || typeof el.animate !== 'function') return;
     const [from, to] = zoomFor(info.n);
     el.animate([{ transform: `scale(${from})` }, { transform: `scale(${to})` }], {
@@ -129,8 +132,8 @@ export function PhotoStage({ src, className = '', frameFor, zoomMs = 0 }: {
       key={key}
       ref={setUp(url)}
       data-zoom={zooming ? 'on' : 'off'}
-      className="absolute inset-0 bg-cover bg-center"
-      style={{ backgroundImage: `url(${url})`, opacity, transition: role === 'incoming' ? `opacity ${fadeMs}ms linear` : undefined }}
+      className="absolute inset-0"
+      style={{ opacity, transition: role === 'incoming' ? `opacity ${fadeMs}ms linear` : undefined }}
       data-photo-layer={role}
       onTransitionEnd={role === 'incoming' ? () => { setFront(url); setIncoming(null); } : undefined}
     />

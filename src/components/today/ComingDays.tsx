@@ -5,12 +5,12 @@
  * in its own column, the sentence beside it, wrapping under itself and never
  * under the day. Words come from src/lib/today/sentences.ts.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocale } from 'next-intl';
-import { addDays } from 'date-fns';
+import { format } from 'date-fns';
 import type { CalendarEvent } from '@/types/calendar';
 import { useTimeFormat } from '@/components/providers';
-import { eventOccursOnDisplayDay, formatBareTime, toDisplayDate } from '@/lib/utils/timeFormat';
+import { bucketEventsByDisplayDay, formatBareTime, localDayFromKey, toDisplayDate } from '@/lib/utils/timeFormat';
 import { comingDays, SENTENCES, type SentenceLocale } from '@/lib/today/sentences';
 
 /** Calendar group id to the person's name, for groups that belong to a person. */
@@ -38,17 +38,26 @@ export function ComingDays({ events, now, daysAhead = SENTENCES.daysAheadDefault
   const locale = useLocale();
   const { timeFormat, displayTimezone } = useTimeFormat();
   const people = useCalendarPeople();
-  const today = toDisplayDate(now, displayTimezone);
+  const todayKey = format(toDisplayDate(now, displayTimezone), 'yyyy-MM-dd');
 
-  // The week after today, so days past the limit can fold into "later this week".
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const day = addDays(today, i + 1);
-    const dayEvents = events
-      .filter((e) => eventOccursOnDisplayDay(e.startTime, e.endTime, e.allDay, day, displayTimezone))
-      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startTime.getTime() - b.startTime.getTime())
-      .map((e) => ({ title: e.title, start: e.startTime, allDay: e.allDay, who: e.groupId ? people.get(e.groupId) : undefined }));
-    return { label: day.toLocaleDateString(locale, { weekday: 'long' }), events: dayEvents };
-  });
+  // The week after today, so days past the limit can fold into "later this
+  // week". Sorted into days once per change of events, day or zone, not on
+  // every render: on a wall tablet the old per-day, per-event check was a
+  // quarter of a second each time anything on the screen changed.
+  const week = useMemo(() => {
+    const today = localDayFromKey(todayKey);
+    const days = Array.from({ length: 7 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i + 1));
+    const buckets = bucketEventsByDisplayDay(events, days, displayTimezone);
+    return days.map((day, i) => ({
+      day,
+      events: buckets[i]!.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startTime.getTime() - b.startTime.getTime()),
+    }));
+  }, [events, todayKey, displayTimezone]);
+
+  const days = week.map(({ day, events: dayEvents }) => ({
+    label: day.toLocaleDateString(locale, { weekday: 'long' }),
+    events: dayEvents.map((e) => ({ title: e.title, start: e.startTime, allDay: e.allDay, who: e.groupId ? people.get(e.groupId) : undefined })),
+  }));
   const { lines } = comingDays(days, {
     locale: (locale.startsWith('de') ? 'de' : 'en') as SentenceLocale,
     time: (d) => formatBareTime(d, timeFormat, displayTimezone),
