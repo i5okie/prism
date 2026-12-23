@@ -281,7 +281,9 @@ These numbers live in one place, `src/lib/input/keyboardLayout.ts`
 `--keyboard-height` CSS var all read them, so the drawn height and the space
 the field is lifted clear of cannot drift apart again.
 
-Key height ≥ 52px, key font size 18px. Sized for comfortable use on 24" 1080p display.
+The five rows share the keyboard's height, so a key is about 75px tall on a
+1080px screen and 57px at the 320px minimum. Letters follow the screen's height
+too: about 30px at 1080px, 20px at the smallest.
 
 ### Theming
 

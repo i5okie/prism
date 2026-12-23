@@ -55,11 +55,13 @@ This changes only that browser on that one device. Every other device still need
 
 ## Voice typing on a wall display
 
-The mic key on the on-screen keyboard uses the browser's built-in speech recognition. It needs three things:
+The mic key on the on-screen keyboard uses the browser's built-in speech recognition. The key is on the keyboard only where that can work. It needs three things:
 
-1. **A secure page.** The browser only allows the microphone on `https://`, or on an `http://` address listed in the flag above. On a plain `http://` page, Prism shows "Voice input needs a secure (https://) address." and does not start listening.
+1. **A secure page.** The browser only allows the microphone on `https://`, or on an `http://` address listed in the flag above. On a plain `http://` page the key is hidden.
 2. **Google Chrome, not Debian's Chromium.** Chromium builds from Linux distributions have no speech service, so dictation fails with "Speech recognition needs an internet connection." Google Chrome includes the service. Your speech is sent to Google to be turned into text, the same as dictation in Chrome anywhere else. Prism adds no speech service of its own.
 3. **A microphone**, such as a USB microphone or a webcam with one built in.
+
+Kiosk apps built on Android's WebView, such as Fully Kiosk Browser, have no speech service, so the key is hidden there too.
 
 On a kiosk that opens Prism by an `http://` address, add the flag to the line in the kiosk's start-up script (for example `~/.xinitrc`) that starts Chrome:
 
