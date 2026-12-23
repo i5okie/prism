@@ -256,7 +256,7 @@ const layout = {
 };
 ```
 
-Custom button labels: `{bksp}` → "⌫", `{enter}` → "↵", `{shift}` → "⇧", `{lock}` → "⇪", `{tab}` → "⇥", `{mic}` → mic icon, `{dismiss}` → ↓ icon.
+Custom button labels: `{bksp}`, `{enter}`, `{shift}`, `{lock}`, `{tab}` and `{dismiss}` are SVG icons drawn in the key's own colour (characters such as "↵" came out at a different size in each device's fonts), `{mic}` → mic image.
 
 `{mic}` is hidden (opacity 0, pointer-events none) when `isPasswordInput(activeInputRef.current)` is true.
 
@@ -281,7 +281,9 @@ These numbers live in one place, `src/lib/input/keyboardLayout.ts`
 `--keyboard-height` CSS var all read them, so the drawn height and the space
 the field is lifted clear of cannot drift apart again.
 
-Key height ≥ 52px, key font size 18px. Sized for comfortable use on 24" 1080p display.
+The five rows share the keyboard's height, so a key is about 75px tall on a
+1080px screen and 57px at the 320px minimum. Letters follow the screen's height
+too: about 30px at 1080px, 20px at the smallest.
 
 ### Theming
 
@@ -415,6 +417,10 @@ const handleSpeechResult = (transcript: string) => {
 | `network` | "Speech recognition needs an internet connection." |
 | `audio-capture` | "No microphone found." |
 | `aborted` | Silent |
+
+### When the Mic Button Shows
+
+`voiceInputAvailable()` in `src/lib/input/voiceInput.ts`: an https page, a browser with speech recognition that is not an Android WebView (Fully Kiosk), and a microphone. Anywhere else the keyboard container gets `no-voice` and the key is hidden.
 
 ### Mic Button Visual State
 

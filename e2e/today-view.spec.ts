@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, request, type APIRequestContext, type Page } from './helpers/test';
 import { openDock } from './helpers/dock';
 import { canvasShows, onCanvas } from './helpers/canvasEditor';
 import { getSeededParentId } from './helpers/auth';
@@ -19,6 +19,31 @@ const PIN = process.env.E2E_PIN || '1234';
  * Create an event, waiting out the per-user limit (30 a minute) the way
  * calendar-geometry does: a busy day makes a dozen at once.
  */
+/** Runs `fn` signed in as a parent in a context of its own, so the page's own sign-in is left alone. */
+async function household<T>(fn: (api: APIRequestContext) => Promise<T>): Promise<T> {
+  const api = await request.newContext({ baseURL: test.info().project.use.baseURL });
+  try {
+    expect((await api.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } })).ok()).toBe(true);
+    return await fn(api);
+  } finally { await api.dispose(); }
+}
+
+const CALM_DAY = { day: 'dashboard', night: 'dashboard', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 0 };
+
+/**
+ * An unnamed screen idles by the household's day (#1345, #1527): seed it for
+ * one test, and get back what puts the old one back.
+ */
+async function householdIdles(day: Record<string, unknown> = CALM_DAY): Promise<{ restore: () => Promise<void>; stored: () => Promise<unknown> }> {
+  const read = () => household(async (api) => (await (await api.get('/api/settings')).json()).settings?.screenStartingDay ?? null);
+  const before = await read();
+  await household((api) => api.patch('/api/settings', { data: { key: 'screenStartingDay', value: day } }));
+  return {
+    stored: read,
+    restore: async () => { if (before != null) await household((api) => api.patch('/api/settings', { data: { key: 'screenStartingDay', value: before } })); },
+  };
+}
+
 async function postEvent(page: Page, data: Record<string, unknown>) {
   for (let attempt = 0; ; attempt++) {
     const res = await page.request.post('/api/events', { data });
@@ -398,7 +423,7 @@ test.describe('the Today view', () => {
     }
   });
 
-  // #926: calm idle and night.
+  // #926: calm idle and night. The screen idles as its dashboard (#1555).
   test('going idle fades the sentences, keeps the clock still, and the first tap only wakes', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     const d = new Date();
@@ -412,6 +437,7 @@ test.describe('the Today view', () => {
       made.push((await r.json()).id);
     }
     const layout = await (await page.request.post('/api/layouts', { data: { name: `Idle e2e ${Date.now()}`, widgets: ARC_WIDGETS, view: 'today' } })).json();
+    const day = await householdIdles();
     try {
       await page.route('**/api/weather*', (route) => route.fulfill({ json: WEATHER }));
       await page.goto(`/d/${layout.slug}`);
@@ -431,15 +457,18 @@ test.describe('the Today view', () => {
       await page.waitForTimeout(800);
       await expect(page.locator('[data-event-sheet]')).toHaveCount(0);
     } finally {
+      await day.restore();
       await deleteLayout(page, layout.id);
       for (const id of made) await page.request.delete(`/api/events/${id}`);
     }
   });
 
+  // The screen idles as its dashboard (#1555).
   test('idle, everything on Simple drifts slowly against burn-in, and settles back on waking', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await login(page);
     const layout = await (await page.request.post('/api/layouts', { data: { name: `Drift e2e ${Date.now()}`, widgets: TODAY_TEMPLATE.widgets, view: 'today' } })).json();
+    const day = await householdIdles();
     try {
       await page.route('**/api/weather*', (route) => route.fulfill({ json: WEATHER }));
       await page.goto(`/d/${layout.slug}`);
@@ -458,6 +487,7 @@ test.describe('the Today view', () => {
       expect(Math.abs(b - a), 'moved in 3 s').toBeGreaterThan(0.05);
       expect(Math.abs(b), 'at most 4px').toBeLessThanOrEqual(4.01);
     } finally {
+      await day.restore();
       await deleteLayout(page, layout.id);
     }
   });
@@ -619,6 +649,9 @@ test.describe('the Today view', () => {
         return { next: y('[data-today-next]'), later: later.getBoundingClientRect().top };
       }, `List second ${tag}`);
       expect(order.next).toBeLessThan(order.later);
+      // #1004: what is still ahead is drawn at full strength; measured again below once it has ended.
+      const secondRow = () => list.locator('[data-today-later-row]').filter({ hasText: `List second ${tag}` });
+      const aheadOpacity = await secondRow().evaluate((el) => { let o = 1; for (let n: Element | null = el; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; });
       // #1034: only the event's words open it, not a tap anywhere across the list.
       const widths = await page.evaluate(() => {
         const wrap = document.querySelector('[data-today-list-wrap]')!.getBoundingClientRect().width;
@@ -650,6 +683,9 @@ test.describe('the Today view', () => {
       await expect(earlier.locator('[data-today-later-row]').filter({ hasText: `List first ${tag}` })).toBeVisible();
       await expect(earlier.locator('[data-today-later-row]').filter({ hasText: `List second ${tag}` })).toBeVisible();
       await expect(list.locator('[data-today-group="laterToday"] [data-today-later-row]').filter({ hasText: String(tag) })).toHaveCount(0);
+      // #1004: an event that ended today has lower contrast than one still ahead.
+      const endedOpacity = await secondRow().evaluate((el) => { let o = 1; for (let n: Element | null = el; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; });
+      expect(endedOpacity, 'an ended event is quieter than one still ahead').toBeLessThan(aheadOpacity * 0.8);
 
       // Switched on, the arc comes back in its place.
       const arcOn = TODAY_TEMPLATE.widgets.map((w) => (w.i === 'calendar' ? { ...w, settings: { ...(w.settings ?? {}), arc: true } } : w));
@@ -715,12 +751,8 @@ test.describe('the Today view', () => {
     const d = new Date();
     await page.clock.setFixedTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 10));
     await login(page);
-    // This screen idles as its dashboard (#1345), seeded once so Done's save survives the reload.
-    await page.addInitScript(() => {
-      if (sessionStorage.getItem('e2e-day-seeded')) return;
-      localStorage.setItem('prism-screen-day', JSON.stringify({ day: 'dashboard', night: 'dashboard', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 0 }));
-      sessionStorage.setItem('e2e-day-seeded', '1');
-    });
+    // This unnamed screen idles as its dashboard by the household's day (#1345, #1527, #1555).
+    const day = await householdIdles();
     const layout = await (await page.request.post('/api/layouts', { data: { name: `Day e2e ${Date.now()}`, widgets: TODAY_TEMPLATE.widgets, view: 'today' } })).json();
     try {
       await page.route('**/api/weather*', (route) => route.fulfill({ json: WEATHER }));
@@ -769,11 +801,12 @@ test.describe('the Today view', () => {
       // Done keeps the night look with the screen (#1345), not the dashboard.
       await page.locator('[data-editor-done]').click();
       await expect(page.locator('[data-editor-bar]')).toHaveCount(0);
-      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('prism-screen-day') ?? 'null')))
-        .toEqual({ day: 'dashboard', night: 'off', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 0 });
+      // An unnamed screen's day is the household's (#1527).
+      await expect.poll(day.stored).toEqual({ ...CALM_DAY, night: 'off' });
       const saved = await (await page.request.get(`/api/layouts/${layout.id}`)).json();
       expect(saved.idleBackground).toEqual({ source: 'dashboard' });
     } finally {
+      await day.restore();
       await deleteLayout(page, layout.id);
     }
   });

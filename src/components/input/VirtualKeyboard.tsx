@@ -5,11 +5,12 @@ import { useLatestRef } from '@/lib/hooks/useLatestRef';
 import { createPortal } from 'react-dom';
 import Keyboard from 'simple-keyboard';
 import 'simple-keyboard/build/css/index.css';
-import { Mic, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGlobalInput } from '@/lib/hooks/useGlobalInput';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
+import { useVoiceInputAvailable } from '@/lib/hooks/useVoiceInputAvailable';
 import { useResetOn } from '@/lib/hooks/useResetOn';
+import { implicitSubmit } from '@/lib/input/implicitSubmit';
 import {
   KEYBOARD_HEIGHT_VH,
   KEYBOARD_MAX_HEIGHT_PX,
@@ -54,18 +55,32 @@ const layout = {
   ],
 };
 
+/**
+ * A key's symbol as a drawing (lucide's shapes) rather than a character: each
+ * of ↵ ⌫ ⇧ came from whichever font the device had for it, so on an Android
+ * wall tablet Enter was a fraction of the size of the letters. simple-keyboard
+ * sets the label as HTML, so it goes in as markup.
+ */
+const keyIcon = (label: string, ...paths: string[]) =>
+  `<svg class="key-icon" viewBox="0 0 24 24" role="img" aria-label="${label}">${
+    paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+
 const display = {
-  '{bksp}': '⌫',
-  '{enter}': '↵',
-  '{shift}': '⇧',
-  '{lock}': '⇪',
-  '{tab}': '⇥',
+  '{bksp}': keyIcon('Backspace',
+    'M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z',
+    'm12 9 6 6', 'm18 9-6 6'),
+  '{enter}': keyIcon('Enter', 'M20 4v7a4 4 0 0 1-4 4H4', 'm9 10-5 5 5 5'),
+  '{shift}': keyIcon('Shift',
+    'M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z'),
+  '{lock}': keyIcon('Caps Lock',
+    'M14 16a1 1 0 0 0 1-1v-2a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-6.939-6.939a1.207 1.207 0 0 0-1.708 0l-6.94 6.94a.707.707 0 0 0 .5 1.206H8a1 1 0 0 1 1 1v2a1 1 0 0 0 1 1z',
+    'M9 20h6'),
+  '{tab}': keyIcon('Tab', 'M17 12H3', 'm11 18 6-6-6-6', 'M21 5v14'),
   '{space}': ' ',
   // The Twemoji image rather than the emoji itself: a wall display's browser
-  // often has no emoji font, and the key was blank there. simple-keyboard sets
-  // the label as HTML, so the image goes in as markup, sized like <Emoji>.
+  // often has no emoji font, and the key was blank there. Sized like <Emoji>.
   '{mic}': '<img src="/twemoji/1f3a4.svg" alt="Microphone" draggable="false" class="inline-block h-[1em] w-[1em] align-[-0.125em]">',
-  '{dismiss}': '↓',
+  '{dismiss}': keyIcon('Hide keyboard', 'M12 5v14', 'm19 12-7 7-7-7'),
 };
 
 export function VirtualKeyboard() {
@@ -84,6 +99,7 @@ export function VirtualKeyboard() {
   } = useGlobalInput();
 
   const mounted = useHydrated();
+  const voiceAvailable = useVoiceInputAvailable();
   const [isExiting, setIsExiting] = useState(false);
   const [visible, setVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -264,7 +280,10 @@ export function VirtualKeyboard() {
         const activeInput = activeInputRef.current;
         const activeContentEditable = activeContentEditableRef.current;
         if (button === '{enter}' && !isContentEditableRef.current && activeInput) {
-          activeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          const unclaimed = activeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          // A sent Enter never submits a form by itself: do the browser's
+          // part, unless the field's own Enter handler took the key.
+          if (unclaimed && activeInput instanceof HTMLInputElement) implicitSubmit(activeInput);
           activeInput.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
           if (activeInput instanceof HTMLInputElement) {
             setKeyboardVisibleRef.current(false);
@@ -359,6 +378,7 @@ export function VirtualKeyboard() {
         aboveOverlays ? 'z-9998' : 'z-9000',
         'bg-background border-t border-border shadow-2xl',
         isListening && 'is-listening',
+        !voiceAvailable && 'no-voice',
         visible && (isExiting ? 'animate-keyboard-out' : 'animate-keyboard-in'),
       )}
       style={{

@@ -32,15 +32,17 @@ import { ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/components/providers';
 import { useLayouts, type Layout } from '@/lib/hooks/useLayouts';
 import { useTimeFormat } from '@/components/providers/TimeFormatProvider';
-import { samePlan, screenDashboardAt, screenShows, type ScreenPlan, type ScreenSwitch } from '@/lib/screenSwitches';
+import { samePlan, savedMessage, screenDashboardAt, screensShowing, screenShows, type ScreenPlan, type ScreenSwitch } from '@/lib/screenSwitches';
+import { HOUSEHOLD_DAY_SETTING, parseHouseholdDay, SCREEN_DAY_KEY, serializeScreenDay } from '@/lib/screenDay';
 import type { ScreenSettings } from '@/lib/displays/screenSettings';
 import { changedSettings, REMOTE_EDIT_GLOBAL, type RemoteEditHost } from '@/lib/displays/remoteEdit';
 import { ownScreenId, SCREENS_LIST as LIST } from '@/lib/displays/editPlace';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
 import { useHoldEditing } from '@/lib/hooks/useEditing';
 import { MOBILE_BREAKPOINT, useIsMobile } from '@/lib/hooks/useIsMobile';
-import { readLocalSettings, syncScreenSettings } from '@/lib/displays/displaySettingsSync';
-import { writeStored } from '@/lib/hooks/useStoredValue';
+import { loadBase, readLocalSettings, syncScreenSettings } from '@/lib/displays/displaySettingsSync';
+import { readStored, writeStored } from '@/lib/hooks/useStoredValue';
+import type { ScreenDay } from '@/lib/screenDay';
 
 type Entry = {
   id: string;
@@ -48,6 +50,8 @@ type Entry = {
   online: boolean;
   /** The dashboard it shows (null is the default) and its switches (#1282). */
   dashboardId: string | null;
+  /** Shown instead while turned upright (#1569). */
+  portraitDashboardId?: string | null;
   switches: ScreenSwitch[];
   settings: ScreenSettings;
   width: number | null;
@@ -102,7 +106,7 @@ export type SizeChoice = { key: string; label: string; size: Size; group: 'shows
  * of cards, not the dashboard's grid, so it is not offered (#1280).
  */
 export function sizeChoices(dashboard: Pick<Layout, 'id' | 'isDefault'>, displays: Pick<Entry, 'id' | 'name' | 'dashboardId' | 'switches' | 'width' | 'height'>[]): SizeChoice[] {
-  const shows = (d: Pick<Entry, 'dashboardId' | 'switches'>) => screenShows({ dashboardId: d.dashboardId, switches: d.switches ?? [] }, dashboard);
+  const shows = (d: Pick<Entry, 'dashboardId' | 'portraitDashboardId' | 'switches'>) => screenShows({ dashboardId: d.dashboardId, portraitDashboardId: d.portraitDashboardId ?? null, switches: d.switches ?? [] }, dashboard);
   const sized = displays.filter((d) => d.width && d.height && d.width >= MOBILE_BREAKPOINT);
   const screen = (d: Pick<Entry, 'id' | 'name' | 'width' | 'height'>, group: 'shows' | 'other'): SizeChoice => {
     const size = { width: d.width!, height: d.height! };
@@ -177,6 +181,17 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     })();
   }, [allowed]);
 
+  // The household's idle and night look, for a device with no name (#1527).
+  const [household, setHousehold] = useState<ScreenDay | undefined>(undefined);
+  useEffect(() => {
+    if (!allowed || screenId) return;
+    void (async () => {
+      const res = await fetch('/api/settings').catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      setHousehold(parseHouseholdDay(data?.settings?.[HOUSEHOLD_DAY_SETTING]));
+    })();
+  }, [allowed, screenId]);
+
   const screen = screenId ? displays?.find((d) => d.id === screenId) ?? null : null;
   const dashboard = dashboardId ? layouts.find((l) => l.id === dashboardId) : undefined;
   const missing = screenId
@@ -193,6 +208,12 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     ? (screen.width && screen.height ? { width: screen.width, height: screen.height } : FALLBACK)
     : picked?.size ?? FALLBACK;
 
+  /** The named screens that show a dashboard, the edited one by its plan as held (#1527). */
+  const showingOf = useCallback((d: Layout | undefined, editing?: { id: string; plan: ScreenPlan }) =>
+    (d && displays ? screensShowing(d, displays, editing) : []), [displays]);
+  // This browser has no name: its Screen tab edits New and unnamed screens (#1527).
+  const unnamed = useRef(false);
+
   const finish = useCallback(async (saved: boolean) => {
     if (!host || finishing.current) return;
     finishing.current = true;
@@ -205,12 +226,35 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
         // held until now (#1341), are written to this browser on Done, and
         // the page loads afresh so they apply; Cancel drops them.
         const changes = saved ? changedSettings(original.current, host.settings) : {};
+        let reload = false;
+        // A device with no name edits New and unnamed screens (#1527): its
+        // idle and night look is the household's, kept on the server, and
+        // the browser keeps no copy of its own that would hide it.
+        if (unnamed.current && saved) {
+          const day = changes[SCREEN_DAY_KEY];
+          delete changes[SCREEN_DAY_KEY];
+          if (day) {
+            const res = await fetch('/api/settings', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: HOUSEHOLD_DAY_SETTING, value: JSON.parse(day) }),
+            }).catch(() => null);
+            if (!res?.ok) {
+              setProblem('The dashboard is saved, but the idle and night look for new and unnamed screens did not save. Try again.');
+              finishing.current = false;
+              setSaving(false);
+              return;
+            }
+          }
+          if (day || readStored(SCREEN_DAY_KEY) !== null) { writeStored(SCREEN_DAY_KEY, null); reload = true; }
+        }
         for (const [key, raw] of Object.entries(changes)) writeStored(key, raw);
         const at = saved ? layouts.find((l) => l.id === chosen.current?.id) ?? dashboard : dashboard;
         const to = next ?? dashboardPath(at);
-        // The same word a named screen gets on Done (#1528).
-        if (saved) toastAcrossLoad('Saved');
-        if (Object.keys(changes).length > 0) window.location.assign(to);
+        // The same word a named screen gets on Done (#1528), naming the
+        // screens when more than one shows the dashboard (#1527).
+        if (saved) toastAcrossLoad(savedMessage(showingOf(at)));
+        if (reload || Object.keys(changes).length > 0) window.location.assign(to);
         else router.push(to);
         return;
       }
@@ -218,7 +262,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
         // Done sends the screen's own settings, and the dashboard it shows
         // and its switches (#1282) when they changed; Cancel sends nothing.
         const changes = changedSettings(original.current, host.settings);
-        const plan: ScreenPlan = { dashboardId: host.dashboardId, switches: host.switches };
+        const plan: ScreenPlan = { dashboardId: host.dashboardId, portraitDashboardId: host.portraitDashboardId ?? null, switches: host.switches };
         const planChanged = !samePlan(originalPlan.current, plan);
         if (Object.keys(changes).length > 0 || planChanged) {
           const res = await fetch(`/api/displays/${screen.id}`, {
@@ -234,6 +278,11 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
           }
         }
       }
+      if (saved) {
+        const at = layouts.find((l) => l.id === chosen.current?.id) ?? startedOn.current;
+        const showing = showingOf(at, { id: screen.id, plan: { dashboardId: host.dashboardId, portraitDashboardId: host.portraitDashboardId ?? null, switches: host.switches } });
+        if (showing.length > 1) toastAcrossLoad(savedMessage(showing));
+      }
       if (ownScreenId() === screen.id) {
         // This browser is the screen: its settings now, then its dashboard,
         // loaded afresh so they all apply.
@@ -248,7 +297,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
       finishing.current = false;
       setSaving(false);
     }
-  }, [screen, dashboard, host, layouts, router]);
+  }, [screen, dashboard, host, layouts, router, showingOf]);
   const finishRef = useRef(finish);
   useEffect(() => { finishRef.current = finish; }, [finish]);
 
@@ -260,8 +309,14 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     if (!ready || layoutsLoading || host || !rootRef.current) return;
     // A screen's settings as it has them; with no screen, this device's own (#1341).
     const settings = screen ? { ...screen.settings } : readLocalSettings();
+    // With no name, the day on the Screen tab is the household's (#1527).
+    unnamed.current = !screen && !loadBase()?.displayId;
+    if (unnamed.current) {
+      if (household === undefined) return;
+      settings[SCREEN_DAY_KEY] = serializeScreenDay(household);
+    }
     original.current = { ...settings };
-    const plan: ScreenPlan = { dashboardId: screen?.dashboardId ?? null, switches: [...(screen?.switches ?? [])] };
+    const plan: ScreenPlan = { dashboardId: screen?.dashboardId ?? null, portraitDashboardId: screen?.portraitDashboardId ?? null, switches: [...(screen?.switches ?? [])] };
     originalPlan.current = { ...plan, switches: [...plan.switches] };
     const next: RemoteEditHost = {
       displayId: screen?.id ?? null,
@@ -275,10 +330,10 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
       onDashboard: (layoutId, isDefault) => { chosen.current = { id: layoutId, isDefault }; },
       onFinish: (saved) => { void finishRef.current(saved); },
       unsaved: () => Object.keys(changedSettings(original.current, next.settings)).length > 0
-        || !samePlan(originalPlan.current, { dashboardId: next.dashboardId, switches: next.switches }),
+        || !samePlan(originalPlan.current, { dashboardId: next.dashboardId, portraitDashboardId: next.portraitDashboardId ?? null, switches: next.switches }),
       pending: () => ({
         keys: Object.keys(changedSettings(original.current, next.settings)),
-        plan: !samePlan(originalPlan.current, { dashboardId: next.dashboardId, switches: next.switches }),
+        plan: !samePlan(originalPlan.current, { dashboardId: next.dashboardId, portraitDashboardId: next.portraitDashboardId ?? null, switches: next.switches }),
       }),
       // The heading says the new name at once.
       onRenamed: (name) => setDisplays((list) => list?.map((d) => (d.id === next.displayId ? { ...d, name } : d)) ?? list),
@@ -295,7 +350,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     const query = screen ? `?edit=1&screen=${encodeURIComponent(screen.id)}` : '?edit=1';
     setSrc(home && !(screen && home.isDefault) && home.slug ? `/d/${home.slug}${query}` : `/${query}`);
     setHost(next);
-  }, [ready, screen, dashboard, layouts, layoutsLoading, host, householdTimezone, startDashboardId]);
+  }, [ready, screen, dashboard, layouts, layoutsLoading, host, householdTimezone, startDashboardId, household]);
 
   useEffect(() => () => {
     delete (window as unknown as Record<string, unknown>)[REMOTE_EDIT_GLOBAL];
@@ -456,7 +511,13 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
 
 function BackLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="mb-1 inline-flex min-h-[44px] items-center gap-1 text-body text-muted-foreground hover:text-foreground">
+    <Link href={href} data-editor-back
+      // With the editor open, leaving asks first when there are changes (#1527).
+      onClick={(e) => {
+        const leave = (window as unknown as Record<string, RemoteEditHost | undefined>)[REMOTE_EDIT_GLOBAL]?.leave;
+        if (leave && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); leave(href); }
+      }}
+      className="mb-1 inline-flex min-h-[44px] items-center gap-1 text-body text-muted-foreground hover:text-foreground">
       <ChevronLeft className="h-4 w-4" aria-hidden />
       {label}
     </Link>

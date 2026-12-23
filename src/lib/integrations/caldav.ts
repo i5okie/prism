@@ -441,10 +441,13 @@ function parseICalObject(
  *
  * An all-day date is UTC midnight of that date ("floating"), built from its
  * fields rather than through toJSDate, which would make it midnight in the
- * server's zone. A time in UTC or in a zone the object defines is that
- * instant. A floating time (no TZID, no Z) is a wall time, read in the
- * household zone, as is a TZID naming an IANA zone the object carries no
- * VTIMEZONE for: toJSDate would read both in the server's zone.
+ * server's zone. A time in UTC is that instant. A TZID naming an IANA zone is
+ * a wall time in that zone by the tz database, even when the object carries
+ * a VTIMEZONE for it: servers keep sending a zone's old rules after they
+ * change (British Columbia's 2026 move to permanent daylight time put events
+ * an hour late). Only a TZID the tz database does not know is read with the
+ * object's own VTIMEZONE. A floating time (no TZID, no Z) is a wall time in
+ * the household zone: toJSDate would read it in the server's zone.
  */
 export function icalTimeToDate(time: ICAL.Time, allDay: boolean, timeZone: string): Date {
   if (allDay || time.isDate) return new Date(Date.UTC(time.year, time.month - 1, time.day));
@@ -455,14 +458,21 @@ export function icalTimeToDate(time: ICAL.Time, allDay: boolean, timeZone: strin
     new Date(zonedWallTimeToUtc(dateKey, `${pad2(time.hour)}:${pad2(time.minute)}`, zone).getTime()
       + time.second * 1000);
 
-  // An unregistered TZID leaves the zone floating and the name in `timezone`,
-  // which the typings omit.
-  const tzid = (time as ICAL.Time & { timezone?: string }).timezone;
-  if (tzid && isValidTimezone(tzid) && (!time.zone || time.zone === ICAL.Timezone.localTimezone)) {
-    return wall(tzid);
-  }
+  const tzid = ianaZoneOf(time);
+  if (tzid) return wall(tzid);
   if (time.zone && time.zone !== ICAL.Timezone.localTimezone) return time.toJSDate();
   return wall(timeZone);
+}
+
+/**
+ * The IANA zone a time's TZID names, whether or not the object defines it.
+ * An unregistered TZID leaves the zone floating and the name in `timezone`,
+ * which the typings omit; a defined one is the zone's `tzid`.
+ */
+function ianaZoneOf(time: ICAL.Time): string | null {
+  const tzid = (time as ICAL.Time & { timezone?: string }).timezone
+    || (time.zone && time.zone !== ICAL.Timezone.localTimezone ? time.zone.tzid : undefined);
+  return tzid && isValidTimezone(tzid) ? tzid : null;
 }
 
 function makeEvent(
@@ -954,16 +964,18 @@ function setTimeProperty(
     return;
   }
 
-  // A zone the object defines in a VTIMEZONE: convert with that definition.
-  if (old.zone && old.zone !== ICAL.Timezone.localTimezone) {
+  // A non-IANA zone the object defines in a VTIMEZONE: convert with that
+  // definition. An IANA one goes by the tz database, as it is read.
+  const iana = ianaZoneOf(old);
+  if (!iana && old.zone && old.zone !== ICAL.Timezone.localTimezone) {
     write(ICAL.Time.fromJSDate(instant, true).convertToZone(old.zone), old.zone.tzid);
     return;
   }
 
-  // An IANA TZID with no VTIMEZONE, or a floating time (household zone). An
-  // unknown TZID is read in the household zone too, so it is written there.
-  const tzid = (old as ICAL.Time & { timezone?: string }).timezone ?? null;
-  const zone = tzid && isValidTimezone(tzid) ? tzid : timeZone;
+  // An IANA TZID, or a floating time (household zone). An unknown TZID is
+  // read in the household zone too, so it is written there.
+  const tzid = iana ?? (old as ICAL.Time & { timezone?: string }).timezone ?? null;
+  const zone = iana ?? timeZone;
   const [year, month, day] = todayKey(zone, instant).split('-').map(Number);
   const [hour, minute] = wallTimeAt(zone, instant).split(':').map(Number);
   write(ICAL.Time.fromData({ year, month, day, hour, minute, second: 0, isDate: false }), tzid);

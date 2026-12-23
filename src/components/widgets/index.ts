@@ -59,6 +59,18 @@ export type { MealsWidgetProps, Meal } from './MealsWidget';
 export { BirthdaysWidget } from './BirthdaysWidget';
 export type { BirthdaysWidgetProps } from './BirthdaysWidget';
 
+// WiFi Widget
+export { WifiWidget } from './WifiWidget';
+export type { WifiWidgetProps } from './WifiWidget';
+
+// Countdown Widget
+export { CountdownWidget } from './CountdownWidget';
+export type { CountdownWidgetProps } from './CountdownWidget';
+
+// Sun arc Widget
+export { SunArcWidget } from './SunArcWidget';
+export type { SunArcWidgetProps } from './SunArcWidget';
+
 // Photos Widget
 export { PhotoWidget } from './PhotoWidget';
 export type { PhotoWidgetProps } from './PhotoWidget';

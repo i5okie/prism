@@ -7,7 +7,7 @@ Household jobs that come round again: empty the dishwasher, feed the pets, take 
 ### What's in a chore
 
 - **Title** (required) and an optional description.
-- **Category**: Cleaning, Laundry, Dishes, Yard, Pets, Trash or Other. It sets the chore's icon.
+- **Category**: Cleaning, Laundry, Dishes, Yard, Pets, Trash, Other, or one the household added. It sets the chore's emoji. See [Categories](#categories).
 - **Assigned to**: one family member, or nobody, which means anyone can do it.
 - **Frequency**: daily, weekly, every two weeks, monthly, quarterly, every six months, yearly, or **Custom**, which repeats every so many days (1 to 365): pick **Custom** and fill in **Repeat every**.
 - **Times a day** (daily chores only): **Once**, or 2, 3 or 4 times, for a job such as feeding the cat morning and evening. The row then counts the day's ticks, for example *1 of 2*.
@@ -16,6 +16,14 @@ Household jobs that come round again: empty the dishwasher, feed the pets, take 
 - **Points**: what it earns when approved.
 - **Requires approval**: on by default. [Ticking a chore off](#ticking-a-chore-off) explains what it does.
 - **For** (optional): one of the household's pets, added under *Settings > Family Members*. A person still does the job; the chore shows the pet's name in its colour.
+
+### Categories
+
+Parents manage categories under *Chores > … > Manage categories*:
+
+- Tap the emoji beside any category, built-in ones included, and type or paste another.
+- **Add a category**: give it a name and an emoji, then tap **Add**. It appears in the chore form and in the Category filter.
+- Rename a category you added by editing its name, or delete it with the trash icon. Deleting a category moves its chores to **Other**. The built-in categories keep their names and cannot be deleted.
 
 ## Use it
 
@@ -78,6 +86,8 @@ Ticks made this way are written to the activity log, and the household's walls c
 On the Glance front page, a quiet line in the bottom corner says how many chores are left today, with a ring per chore in its person's colour. Glance keeps the rings: tap a ring to tick that chore.
 
 The Chores widget on a grid dashboard lists the same chores.
+
+In the Chores widget, a chore ticked today moves to the end of the list as one slim, quieter line, so what is left to do keeps the room. When every chore is done, the widget says "All done today" in one line. On Glance, ticked chores leave the rings, and once none are left the chores line becomes one small "All done today". The Chores page keeps full rows, since that is where a tick is taken back.
 
 ### Points and goals
 

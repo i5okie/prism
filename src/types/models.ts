@@ -49,7 +49,7 @@ export interface Chore {
   id: string;
   title: string;
   description?: string;
-  category: 'cleaning' | 'laundry' | 'dishes' | 'yard' | 'pets' | 'trash' | 'other';
+  category: string;
   frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'semi-annually' | 'annually' | 'custom';
   customIntervalDays?: number;
   startDay?: string | null;
@@ -181,5 +181,7 @@ export interface Meal {
   cookedAt?: Date | string | null;
   cookedBy?: { id: string; name: string; color: string } | null;
   createdBy?: { id: string; name: string; color: string } | null;
+  /** The repeating series this meal was made by (#1572), or null. */
+  seriesId?: string | null;
   createdAt: Date | string;
 }

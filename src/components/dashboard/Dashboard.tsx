@@ -36,7 +36,7 @@ import { WIDGET_REGISTRY } from '@/components/widgets/widgetRegistry';
 import { renderScreensaverPreview } from '@/components/screensaver/ScreensaverWidgetPreview';
 import { SCREENSAVER_WIDGET_CLASS, screensaverOutlineClass } from '@/components/screensaver/Screensaver';
 import type { WidgetConfig } from '@/lib/hooks/useLayouts';
-import { backgroundOf } from '@/lib/screenDay';
+import { backgroundOf, shufflePool } from '@/lib/screenDay';
 import type { ScreenPlan } from '@/lib/screenSwitches';
 import { loadBase } from '@/lib/displays/displaySettingsSync';
 import { screenEditLink } from '@/lib/displays/editPlace';
@@ -61,6 +61,7 @@ import { useConfirmDialog } from '@/lib/hooks/useConfirmDialog';
 import { useResetOn } from '@/lib/hooks/useResetOn';
 import { setDashboardShown, shownWhenIdle, useCalmIdle } from '@/components/screensaver/calmMode';
 import { useScreenDay } from '@/components/screensaver/useScreenDay';
+import { canvasLook } from '@/lib/ambient';
 import { usePreviewScene } from '@/components/screensaver/useScene';
 import { CanvasBackdrop, idleInk } from '@/components/screensaver/IdleBackdrop';
 import { canvasCaption, canvasDarkness, type CanvasToggles } from '@/lib/canvasScene';
@@ -157,7 +158,7 @@ export function Dashboard({
   const editHost = remoteEditHost();
   const screenId = editHost?.displayId ?? null;
   const [screenPlan, setScreenPlan] = useState<ScreenPlan | null>(
-    () => (editHost?.displayId ? { dashboardId: editHost.dashboardId, switches: editHost.switches } : null),
+    () => (editHost?.displayId ? { dashboardId: editHost.dashboardId, portraitDashboardId: editHost.portraitDashboardId ?? null, switches: editHost.switches } : null),
   );
   const changeScreenPlan = useCallback((plan: ScreenPlan) => {
     setScreenPlan(plan);
@@ -353,7 +354,11 @@ export function Dashboard({
   // the top and leaves the bar its room at the bottom.
   const editorBarRoom = layout.isEditing ? 104 : 0;
   // One event sheet for the calendar widget and Today's arc (#836).
-  const eventSheet = useEventSheet(() => { void data.calendar.refresh(); });
+  // Count down to this points this dashboard's Countdown at the event (#1593).
+  const eventSheet = useEventSheet(() => { void data.calendar.refresh(); }, {
+    dashboardId: layout.activeLayout?.id,
+    onSet: () => { void data.layouts.refresh(); },
+  });
   // Everyday jobs without a PIN (#835).
   const pinFree = usePinFreeEveryday();
   const whoDidIt = useWhoDidIt();
@@ -397,13 +402,14 @@ export function Dashboard({
   // dashboard grid (sized to the widget's saved cells) and inside the
   // magnify overlay (sized to the larger overlay viewport so the widget
   // re-renders in its non-compact form).
-  const renderWidgetAt = useCallback((widgetId: string, gridW: number, gridH: number) => {
+  const renderWidgetAt = useCallback((widgetId: string, gridW: number, gridH: number, settings?: Record<string, unknown>) => {
     const reg = WIDGET_REGISTRY[widgetId];
     if (!reg) {
       return <div style={{ background: '#330', color: '#ff0', padding: 8 }}>Unknown widget: {widgetId}</div>;
     }
     const Component = reg.component;
-    const props = { ...widgetProps[widgetId] || {}, gridW, gridH };
+    // A widget's own settings from the layout (the countdown's date, #1231).
+    const props = { ...widgetProps[widgetId] || {}, gridW, gridH, ...(settings ? { settings } : {}) };
     return (
       <WidgetBoundary name={widgetId}>
         <Suspense fallback={<div className="flex items-center justify-center h-full text-muted-foreground text-sm">Loading...</div>}>
@@ -417,12 +423,12 @@ export function Dashboard({
   // Used by the magnify overlay — pass big enough gridW/gridH that any
   // widget with a compact-mode threshold re-renders in expanded form.
   const renderMagnifiedWidget = useCallback(
-    (widgetId: string) => renderWidgetAt(widgetId, 24, 20),
-    [renderWidgetAt],
+    (widgetId: string) => renderWidgetAt(widgetId, 24, 20, layout.activeWidgets.find((w) => w.i === widgetId)?.settings),
+    [renderWidgetAt, layout.activeWidgets],
   );
 
   const renderDashboardWidget = useCallback((w: WidgetConfig) => {
-    const inner = renderWidgetAt(w.i, w.w, w.h);
+    const inner = renderWidgetAt(w.i, w.w, w.h, w.settings);
     // In edit mode, drag/select handlers own the widget chrome — don't
     // also fire a magnify on double-tap. Outside edit mode, wrap with a
     // double-click handler that pulls the magnify trigger from context.
@@ -438,7 +444,7 @@ export function Dashboard({
       return renderScreensaverPreview(w);
     }
     const Component = reg.component;
-    const props = { ...widgetProps[w.i] || {}, gridW: w.w, gridH: w.h };
+    const props = { ...widgetProps[w.i] || {}, gridW: w.w, gridH: w.h, ...(w.settings ? { settings: w.settings } : {}) };
     return (
       <WidgetBoundary name={w.i}>
         <Suspense fallback={<div className="flex items-center justify-center h-full text-white/50 text-sm">Loading...</div>}>
@@ -530,7 +536,7 @@ export function Dashboard({
               )}
             </WidgetErrorBoundary>
           ) : (
-            <MobileDashboard data={data} />
+            <MobileDashboard data={data} countdown={layout.activeWidgets.find((w) => w.i === 'countdown')?.settings} />
           )}
         </AppShell>
       </div>
@@ -634,7 +640,7 @@ export function Dashboard({
             // The photo frame over the photo the wall shows, or the night sky
             // (#1348), in the wall's ink.
             <div className="contents" style={{ '--ss-ink': idleInk(sceneNight) } as React.CSSProperties} data-canvas-photo-frame>
-            <CanvasBackdrop look={scene.look === 'sky' ? 'sky' : 'photos'} lat={scene.lat} lon={scene.lon} eclipse={scene.eclipse} />
+            <CanvasBackdrop look={canvasLook(scene.look, shufflePool(screenDay, sceneNight))} night={sceneNight} lat={scene.lat} lon={scene.lon} eclipse={scene.eclipse} />
             <LayoutGridEditor
               layout={layout.ssLayout}
               onLayoutChange={layout.handleSsLayoutChange}

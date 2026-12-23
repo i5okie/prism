@@ -15,6 +15,7 @@ import { forgetKeptPanel, keepPanelFor, panelKeptFor } from './canvasPanel';
 import { dashboardScope, isBuiltIn, LookSheet, WidgetsSheet } from './EditorSheets';
 import { ScreenSheet } from './ScreenSheet';
 import { EditorHeader, openOtherScreen, useScreens, type DashboardJob } from './EditorHeader';
+import { canvasEditLink } from '@/lib/displays/editPlace';
 import type { DashboardInfo } from './LayoutEditorTypes';
 import { useMeasureMode } from './useMeasureMode';
 import { useLayoutEditorState } from './useLayoutEditorState';
@@ -27,7 +28,10 @@ import { remoteEditHost, remotePortalRoot } from '@/lib/displays/remoteEdit';
 import { MOBILE_BREAKPOINT } from '@/lib/hooks/useIsMobile';
 import { useStoredRevision } from '@/lib/hooks/useStoredValue';
 import { SwitchPrompt, useSwitchPrompt } from './SwitchPrompt';
-import { CanvasCaption, CanvasToggles } from './CanvasToggles';
+import { CanvasCaption, CanvasOverlap, CanvasToggles } from './CanvasToggles';
+import { overlapLine, pastBottom } from './arrangement';
+import { useScreenRows } from '@/lib/hooks/useScreenSafeZones';
+import { WIDGET_REGISTRY } from '@/components/widgets/widgetRegistry';
 
 /**
  * Whether the Screen tab holds changes Done has not saved (#1341, #1349),
@@ -201,6 +205,26 @@ export function LayoutEditor({
     confirmDelete,
   });
 
+  // Arranging (#1520): widgets on one another are named under the picture
+  // and beside Done, and Done asks before saving a dashboard taller than its
+  // screen, which the screen would shrink whole to fit.
+  const screenRows = useScreenRows(screenGuideOrientation);
+  const widgetLabel = (id: string) => WIDGET_REGISTRY[id]?.label ?? id;
+  const overlapText = builtIn && !editingScreensaver ? null : overlapLine(currentWidgets, widgetLabel);
+  const done = async () => {
+    const past = builtIn || editingScreensaver ? [] : pastBottom(currentWidgets, screenRows);
+    if (past.length > 0) {
+      const names = past.map(widgetLabel);
+      const ok = await confirmDelete(
+        `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} past the bottom of the screen`,
+        'The screen shrinks the whole dashboard to fit it in, so every widget gets smaller. Move or shorten it to keep the sizes as they are.',
+        { confirmLabel: 'Save anyway', variant: 'default' },
+      );
+      if (!ok) return;
+    }
+    await state.handleSave();
+  };
+
   // While arranging the photo frame: the dashboard's widgets put on it
   // (#1350, once More > Use while resting), in front of the user to keep with
   // Done or drop with Cancel like any other edit.
@@ -216,6 +240,31 @@ export function LayoutEditor({
     );
     if (ok) onSelectScreensaverTemplate?.(copy.widgets);
   };
+
+  // Leaving the editor with changes not saved asks first, as a switch does
+  // (#1527): the back link on the page, and a dashboard this screen does not
+  // show, which opens with no screen. Save saves as Done does, then goes.
+  const leaveTo = async (href: string, question: string) => {
+    const go = () => (window.top ?? window).location.assign(href);
+    if (!(anyChanged || screenDirty)) { go(); return; }
+    const choice = await askSwitch(question);
+    if (choice === 'stay') return;
+    if (choice === 'discard') { go(); return; }
+    if (saveBlocked) {
+      setSheet(hasScreen ? 'screen' : 'widgets');
+      toast({ title: saveBlocked, variant: 'destructive' });
+      return;
+    }
+    if (host) host.next = href;
+    await state.handleSave();
+  };
+  // Set after every render, so the page's back link asks with what is held now.
+  useEffect(() => {
+    const page = remoteEditHost();
+    if (!page) return;
+    page.leave = (href) => { void leaveTo(href, 'The changes made here are not saved yet.'); };
+    return () => { delete page.leave; };
+  });
 
   if (measureMode) {
     return onEditorPage(
@@ -374,6 +423,8 @@ export function LayoutEditor({
         dashboards={allDashboards}
         currentDashboardId={currentDashboardId}
         onPickDashboard={(d) => { void pickDashboard(d); }}
+        onPickOther={screenId ? (d) => { void leaveTo(canvasEditLink(d.id), 'The changes made here are not saved yet.'); } : undefined}
+        screenPlan={screenId ? screenPlan : null}
         jobs={jobs}
         menuNote={builtIn ? 'Glance is built in. You can change what it shows and reset it, but not delete it. Make a copy to arrange one of your own.' : undefined}
       />
@@ -387,7 +438,8 @@ export function LayoutEditor({
         unsaved={anyChanged || screenDirty}
         doneLabel={state.saveFeedback || 'Done'}
         doneBlocked={saveBlocked}
-        onDone={state.handleSave}
+        doneNote={overlapText}
+        onDone={() => { void done(); }}
         onCancel={onCancel}
         previewName={editTab === 'idle' ? null : previewName}
         onLeavePreview={backToThis}
@@ -407,6 +459,7 @@ export function LayoutEditor({
         nightInUse={builtIn}
         onOpenScreen={hasScreen ? () => setSheet('screen') : undefined}
       />
+      {overlapText && <CanvasOverlap text={overlapText} />}
       {canvasCaption && <CanvasCaption text={canvasCaption} />}
 
       <CreateDashboardDialog

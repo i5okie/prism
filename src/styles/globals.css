@@ -538,6 +538,15 @@ html[data-wallpaper] [data-sun-arc] { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 
   --ds-event-ground: transparent;
 }
 
+/* Pinned agenda day (#1550). On a see-through card the day heading has no
+   ground of its own; once rows scroll under it, it takes the card's glass so
+   they do not show through, rather than the solid card colour. */
+.widget-cell:is([data-fill="glass"], [data-fill="frosted"], [data-fill="none"]) [data-agenda-day-pin][data-stuck] {
+  background-color: hsl(var(--card) / var(--ds-glass-alpha)) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2) !important;
+  backdrop-filter: blur(12px) saturate(1.2) !important;
+}
+
 /* Water (#799, docs/DESIGN.md "Water"). While a wallpaper shows, the clock and
    weather corner tiles sit straight on the photo, awake as on the idle screen,
    over the shade WallpaperBackground draws under them. */
@@ -1209,6 +1218,12 @@ html.performance-mode[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-
   animation: mic-pulse 1s infinite;
 }
 
+/* No microphone, or a browser that can't use one (voiceInput.ts): the space
+   bar and the hide key share the room. */
+[data-virtual-keyboard].no-voice .hg-theme-default .key-mic {
+  display: none;
+}
+
 /* While the on-screen keyboard is open, centre dialogs in the space above it
    and cap their height to that space, so the field being typed into can be
    scrolled into view instead of sitting behind the keys (#499). Applies only
@@ -1227,6 +1242,8 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
    label color — solid blank keys that only show a letter while :active. */
 [data-virtual-keyboard] .hg-theme-default {
   height: 100%;
+  display: flex;
+  flex-direction: column;
   background: hsl(var(--background));
   border-radius: 0;
   padding: 8px;
@@ -1234,7 +1251,19 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
   color: hsl(var(--foreground));
 }
 
+/* The keyboard is a share of the screen's height (keyboardLayout.ts), so the
+   five rows share that height rather than each key being a fixed size: with
+   fixed 52px keys a 1080px wall screen left a blank band under the space bar. */
+[data-virtual-keyboard] .hg-theme-default .hg-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 [data-virtual-keyboard] .hg-theme-default .hg-row {
+  flex: 1 1 0;
+  min-height: 0;
   margin-bottom: 4px;
 }
 
@@ -1245,12 +1274,29 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 }
 
 [data-virtual-keyboard] .hg-theme-default .hg-button {
-  height: 52px;
-  font-size: 18px;
+  /* As tall as its row (above). */
+  height: auto;
+  min-height: 44px;
+  /* With the keys (KEYBOARD_HEIGHT_VH, a share of the screen's height):
+     about 30px on a 1080px screen, where 18px read as tiny across a room. */
+  font-size: clamp(20px, 2.8vh, 32px);
   background: hsl(var(--secondary));
   border-bottom: 2px solid hsl(var(--border));
   border-radius: 6px;
   box-shadow: none;
+}
+
+/* The drawn symbols (keyIcon in VirtualKeyboard.tsx), a little over the
+   letters' size so they look as big as the capitals beside them. */
+[data-virtual-keyboard] .hg-theme-default .key-icon {
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 /* Pressed: .hg-activeButton is what simple-keyboard actually toggles.
@@ -1265,7 +1311,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-action {
   background: hsl(var(--muted));
-  font-size: 20px;
+  font-size: clamp(22px, 3vh, 34px);
 }
 
 .dark [data-virtual-keyboard] .hg-theme-default .hg-button {
@@ -1289,7 +1335,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-mic,
 [data-virtual-keyboard] .hg-theme-default .hg-button.key-dismiss {
   flex-grow: 1;
-  font-size: 20px;
+  font-size: clamp(22px, 3vh, 34px);
 }
 
 /**

@@ -15,6 +15,7 @@
       "babysitter": "Babysitter",
       "travel": "Travel",
       "weekend": "Weekend",
+      "maintenance": "Maintenance",
       "settings": "Settings",
       "menu": "Menu",
       "more": "More",
@@ -38,6 +39,7 @@
       "cancel": "Cancel",
       "delete": "Delete",
       "edit": "Edit",
+      "copy": "Copy",
       "add": "Add",
       "close": "Close",
       "remove": "Remove",
@@ -144,7 +146,12 @@
       "hiddenSeriesToast": "Hid every \"{title}\"",
       "allDay": "all day",
       "to": "to",
-      "at": "at"
+      "at": "at",
+      "countDownToThis": "Count down to this",
+      "countDownSignInTitle": "Count down to this",
+      "countDownSignInBody": "Changing a dashboard takes a parent's PIN.",
+      "countDownParentsOnly": "Only a parent can change a dashboard.",
+      "countingDownToast": "Counting down to {title}"
     },
     "eventForm": {
       "titleNew": "New Event",
@@ -220,7 +227,8 @@
       "tryAgain": "Try again",
       "backToDashboard": "Back to Dashboard",
       "hideFailed": "Failed to hide event",
-      "unhideFailed": "Failed to unhide event"
+      "unhideFailed": "Failed to unhide event",
+      "countDownFailed": "Couldn't set the countdown."
     },
     "connectInvite": {
       "title": "Bring your calendars in",
@@ -300,6 +308,7 @@
     "laterToday": "Later today",
     "earlierToday": "Earlier today",
     "choresLeft": "{count, plural, one {# chore left} other {# chores left}}",
+    "choresAllDone": "All done today",
     "tasksDue": "{count, plural, one {# task due} other {# tasks due}}",
     "tick": "Complete {title}",
     "listCount": "{name} {count}",

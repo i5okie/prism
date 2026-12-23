@@ -400,8 +400,8 @@ export const chores = pgTable('chores', {
   title: varchar('title', { length: 255 }).notNull(),
   description: text('description'),
 
-  category: varchar('category', { length: 50 }).notNull()
-    .$type<'cleaning' | 'laundry' | 'dishes' | 'yard' | 'pets' | 'trash' | 'other'>(),
+  // A built-in key (cleaning, laundry, ...) or a chore_categories key (#841).
+  category: varchar('category', { length: 50 }).notNull(),
 
   // Null = anyone can do it
   assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
@@ -782,15 +782,51 @@ export const meals = pgTable('meals', {
   source: varchar('source', { length: 50 }).default('internal').notNull(),
   sourceId: varchar('source_id', { length: 255 }),
 
+  // The series a repeating meal was made by (#1572); null for a one-off.
+  seriesId: uuid('series_id').references((): AnyPgColumn => mealSeries.id, { onDelete: 'set null' }),
+
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => ({
+  seriesIdx: index('meals_series_id_idx').on(table.seriesId),
   weekOfIdx: index('meals_week_of_idx').on(table.weekOf),
   dayOfWeekIdx: index('meals_day_of_week_idx').on(table.dayOfWeek),
   dateIdx: index('meals_date_idx').on(table.date),
 }));
 
+
+/**
+ * A repeating meal (#1572): the rule, the date it counts from, the meal's
+ * fields, and the last date meals have been made through. Meals are made
+ * ahead as a date range is read (src/lib/services/mealSeries.ts).
+ */
+export const mealSeries = pgTable('meal_series', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  rule: text('rule').notNull(),
+  startDate: date('start_date').notNull(),
+  madeThrough: date('made_through').notNull(),
+  template: jsonb('template').notNull().$type<MealSeriesTemplate>(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  madeThroughIdx: index('meal_series_made_through_idx').on(table.madeThrough),
+}));
+
+/** The fields each meal of a series is made with. */
+export interface MealSeriesTemplate {
+  name: string;
+  description: string | null;
+  recipe: string | null;
+  recipeUrl: string | null;
+  recipeId: string | null;
+  prepTime: number | null;
+  cookTime: number | null;
+  servings: number | null;
+  ingredients: string | null;
+  mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  mealTime: string | null;
+}
 
 export const familyMessages = pgTable('family_messages', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -940,6 +976,20 @@ export const dismissedBirthdays = pgTable('dismissed_birthdays', {
 }));
 
 
+// Custom chore categories and category emoji (#841). A row with a built-in
+// key only overrides that category's emoji. See src/lib/chores/choreCategories.ts.
+export const choreCategories = pgTable('chore_categories', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  key: varchar('key', { length: 50 }).unique().notNull(),
+  label: varchar('label', { length: 50 }).notNull(),
+  emoji: varchar('emoji', { length: 32 }).notNull(),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export type ChoreCategoryRecord = typeof choreCategories.$inferSelect;
+
 export const settings = pgTable('settings', {
   id: uuid('id').defaultRandom().primaryKey(),
 
@@ -1066,6 +1116,9 @@ export const displays = pgTable('displays', {
   // The dashboard it shows (#1282); null is the household default. Every
   // screen showing a dashboard rests and sleeps the way it says (#1281).
   dashboardId: uuid('dashboard_id').references(() => layouts.id, { onDelete: 'set null' }),
+  // The dashboard it shows instead while turned upright (#1569); null shows
+  // the one above either way. Switches win over both.
+  portraitDashboardId: uuid('portrait_dashboard_id').references(() => layouts.id, { onDelete: 'set null' }),
   // Dashboards it switches to for a while: at bus time, or at set times. See
   // src/lib/screenSwitches.ts. The first that matches wins. The database
   // still holds `timeline_id` (#1266), unread, so a rollback finds it.
@@ -1344,8 +1397,10 @@ export const goals = pgTable('goals', {
 
   active: boolean('active').default(true).notNull(),
 
-  // For non-recurring goals: when the parent last reset the goal after full achievement.
-  // Progress is only counted from completions after this timestamp.
+  // The children whose points fill this goal (#1288). Null means every child.
+  childIds: uuid('child_ids').array(),
+
+  // Kept for old rows; spending is recorded in goal_redemptions (#1611).
   lastResetAt: timestamp('last_reset_at').defaultNow().notNull(),
 
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -1378,6 +1433,26 @@ export const goalAchievements = pgTable('goal_achievements', {
   goalIdIdx: index('goal_achievements_goal_id_idx').on(table.goalId),
 }));
 
+
+/**
+ * One child redeeming a one-time goal (#1611): those points are spent for
+ * that child only, and the goal starts again for them. Also the goal's history
+ * (#1612).
+ */
+export const goalRedemptions = pgTable('goal_redemptions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  goalId: uuid('goal_id')
+    .references(() => goals.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  points: integer('points').notNull(),
+  redeemedAt: timestamp('redeemed_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index('goal_redemptions_user_id_idx').on(table.userId),
+  goalIdIdx: index('goal_redemptions_goal_id_idx').on(table.goalId),
+}));
 
 export const photoSources = pgTable('photo_sources', {
   id: uuid('id').defaultRandom().primaryKey(),

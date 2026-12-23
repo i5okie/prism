@@ -17,7 +17,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { CalendarEvent } from '@/types/calendar';
 import { useTimeFormat } from '@/components/providers';
-import { eventOccursOnDisplayDay, formatBareTime, toDisplayDate } from '@/lib/utils/timeFormat';
+import { formatBareTime, toDisplayDate } from '@/lib/utils/timeFormat';
+import { useEventsToday } from '@/lib/hooks/useEventsToday';
 import { arcAxis, arcPoint, arcPolyline, bodyHeight, hourOf, type ArcPoint } from '@/lib/today/arc';
 import { MoonGlyph } from '@/components/widgets/WeatherWidget';
 import { placeLabels, type Rect } from '@/lib/today/labels';
@@ -98,11 +99,11 @@ export function SunArc({ events, now, sunrise, sunset, moonrise, moonset, moonPh
   // horizon for the night's curve.
   const box = { width, horizon: height * 0.62, amp: Math.min(height * 0.42, 96) };
 
-  const today = toDisplayDate(now, displayTimezone);
-  const timed = events
-    .filter((e) => !e.allDay && eventOccursOnDisplayDay(e.startTime, e.endTime, e.allDay, today, displayTimezone))
+  const todays = useEventsToday(events, now, displayTimezone);
+  const timed = todays
+    .filter((e) => !e.allDay)
     .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
-  const allDay = events.filter((e) => e.allDay && eventOccursOnDisplayDay(e.startTime, e.endTime, e.allDay, today, displayTimezone));
+  const allDay = todays.filter((e) => e.allDay);
   const ahead = timed.filter((e) => e.endTime.getTime() > now.getTime());
   const axis = arcAxis(nowH, {
     portrait: height > width,

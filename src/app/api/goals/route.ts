@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, requireRole, getDisplayAuth } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { goals, users, choreCompletions, goalAchievements, settings } from '@/lib/db/schema';
+import { goals, users, choreCompletions, goalAchievements, goalRedemptions, settings } from '@/lib/db/schema';
 import { eq, and, isNotNull, desc, asc, max } from 'drizzle-orm';
 import { createGoalSchema, validateRequest } from '@/lib/validations';
 import { getCached } from '@/lib/cache/redis';
 import { invalidateEntity } from '@/lib/cache/cacheKeys';
 import { rateLimitGuard } from '@/lib/cache/rateLimit';
-import { computeWaterfall, getGoalPeriodKey } from '@/lib/utils/pointWaterfall';
+import { computeWaterfall, getGoalPeriodKey, goalsForChild, isGoalForChild } from '@/lib/utils/pointWaterfall';
 import { formatGoalRow } from '@/lib/utils/formatters';
 import { logError } from '@/lib/utils/logError';
 import { getHouseholdTimezone } from '@/lib/householdTimezone';
@@ -52,6 +52,11 @@ export async function GET(request: NextRequest) {
         .select()
         .from(goalAchievements);
 
+      // Points each child spent redeeming goals (#1611)
+      const redemptions = await db
+        .select({ goalId: goalRedemptions.goalId, userId: goalRedemptions.userId, points: goalRedemptions.points, redeemedAt: goalRedemptions.redeemedAt })
+        .from(goalRedemptions);
+
       const now = new Date();
       const goalDefs = goalRows.map((g) => ({
         id: g.id,
@@ -60,14 +65,15 @@ export async function GET(request: NextRequest) {
         recurring: g.recurring,
         recurrencePeriod: g.recurrencePeriod,
         lastResetAt: g.lastResetAt,
+        childIds: g.childIds,
       }));
 
       // Compute waterfall per child
       const progress: Record<string, Record<string, { allocated: number; achieved: boolean }>> = {};
+      const history: Record<string, Record<string, number>> = {};
       const childCounters: Record<string, { weekly: number; monthly: number; yearly: number }> = {};
 
       for (const child of children) {
-        // Filter completions after each goal's lastResetAt (for non-recurring)
         const childCompletions = allCompletions
           .filter((c) => c.completedBy === child.id)
           .map((c) => ({
@@ -75,7 +81,12 @@ export async function GET(request: NextRequest) {
             completedAt: c.completedAt,
           }));
 
-        const result = computeWaterfall(goalDefs, childCompletions, now, weekStartsOn, timeZone);
+        // A child's points fill only the goals that are theirs (#1288).
+        const result = computeWaterfall(
+          goalsForChild(goalDefs, child.id), childCompletions, now, weekStartsOn, timeZone,
+          redemptions.filter((r) => r.userId === child.id),
+        );
+        history[child.id] = result.history;
 
         const childProgress: Record<string, { allocated: number; achieved: boolean }> = {};
         for (const gp of result.goals) {
@@ -111,7 +122,8 @@ export async function GET(request: NextRequest) {
           fullyAchieved[goal.id] = false;
           continue;
         }
-        fullyAchieved[goal.id] = children.every(
+        const theirs = children.filter((c) => isGoalForChild(goal, c.id));
+        fullyAchieved[goal.id] = theirs.length > 0 && theirs.every(
           (c) => progress[c.id]?.[goal.id]?.achieved
         );
       }
@@ -119,6 +131,7 @@ export async function GET(request: NextRequest) {
       return {
         goals: goalRows.map((g) => formatGoalRow(g, fullyAchieved[g.id] || false)),
         progress,
+        history,
         children: children.map((c) => ({
           userId: c.id,
           name: c.name,
@@ -156,7 +169,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { name, description, pointCost, emoji, recurring, recurrencePeriod, active } = validation.data;
+    const { name, description, pointCost, emoji, recurring, recurrencePeriod, active, childIds } = validation.data;
 
     // Auto-assign priority: next available
     let priority = validation.data.priority;
@@ -179,6 +192,7 @@ export async function POST(request: NextRequest) {
         recurring: recurring || false,
         recurrencePeriod: recurring ? (recurrencePeriod || 'weekly') : null,
         active,
+        childIds: childIds?.length ? childIds : null,
       })
       .returning();
 

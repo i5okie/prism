@@ -28,7 +28,12 @@ export function toEditableEvent(e: CalendarEvent) {
   };
 }
 
-export function useEventSheet(onChanged: () => void): {
+export function useEventSheet(onChanged: () => void, countdown?: {
+  /** The dashboard this screen shows; its Countdown gets Count down to this (#1593). */
+  dashboardId?: string | null;
+  /** Called after Count down to this has changed that dashboard. */
+  onSet?: () => void;
+}): {
   open: (event: CalendarEvent) => void;
   add: (day: Date) => void;
   element: ReactNode;
@@ -37,6 +42,8 @@ export function useEventSheet(onChanged: () => void): {
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [addingOn, setAddingOn] = useState<Date | null>(null);
+  const [copying, setCopying] = useState<CalendarEvent | null>(null);
+  const closeForm = () => { setEditing(null); setAddingOn(null); setCopying(null); };
 
   const element = (
     <>
@@ -45,18 +52,22 @@ export function useEventSheet(onChanged: () => void): {
           event={selected}
           onClose={() => setSelected(null)}
           onEdit={() => { setEditing(selected); setSelected(null); }}
+          onCopy={() => { setCopying(selected); setSelected(null); }}
           onDeleted={() => { setSelected(null); onChanged(); }}
           canHide={!activeUser || activeUser.role === 'parent'}
           onHiddenChange={() => { setSelected(null); onChanged(); }}
+          dashboardId={countdown?.dashboardId}
+          onCountdownSet={countdown?.onSet}
         />
       )}
-      {(editing || addingOn) && (
+      {(editing || addingOn || copying) && (
         <AddEventModal
           open
-          onOpenChange={(open) => { if (!open) { setEditing(null); setAddingOn(null); } }}
+          onOpenChange={(open) => { if (!open) closeForm(); }}
           event={editing ? toEditableEvent(editing) : undefined}
+          copyFrom={copying ? toEditableEvent(copying) : undefined}
           defaultDate={addingOn ?? undefined}
-          onEventCreated={() => { setEditing(null); setAddingOn(null); onChanged(); }}
+          onEventCreated={() => { closeForm(); onChanged(); }}
         />
       )}
     </>

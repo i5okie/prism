@@ -32,6 +32,8 @@ const ctx = {
   stopListening: jest.fn(),
   declaredInputMode: (el: HTMLElement) => el.getAttribute('inputmode'),
 };
+let mockVoice = true;
+jest.mock('@/lib/hooks/useVoiceInputAvailable', () => ({ useVoiceInputAvailable: () => mockVoice }));
 jest.mock('@/lib/hooks/useGlobalInput', () => ({ useGlobalInput: () => ctx }));
 
 /** The label simple-keyboard currently shows for a key. */
@@ -205,5 +207,91 @@ describe('VirtualKeyboard microphone key', () => {
     expect(key.textContent).not.toContain('🎤');
     tap('{mic}');
     expect(ctx.startListening).toHaveBeenCalled();
+  });
+});
+
+describe('VirtualKeyboard where voice typing cannot work', () => {
+  afterEach(() => { mockVoice = true; });
+
+  it.each([[true, false], [false, true]])('with voice typing available %s, is marked hidden %s', (voice, hidden) => {
+    mockVoice = voice;
+    render(<VirtualKeyboard />);
+    expect(document.querySelector('[data-virtual-keyboard]')!.classList.contains('no-voice')).toBe(hidden);
+  });
+});
+
+describe('VirtualKeyboard key symbols', () => {
+  // A character's size depends on the device's fonts: Enter came out tiny.
+  it.each([
+    ['{bksp}', 'Backspace'], ['{enter}', 'Enter'], ['{shift}', 'Shift'],
+    ['{lock}', 'Caps Lock'], ['{tab}', 'Tab'], ['{dismiss}', 'Hide keyboard'],
+  ])('draws %s as a named icon, not a character', (skbtn, name) => {
+    render(<VirtualKeyboard />);
+    const key = document.querySelector(`[data-virtual-keyboard] [data-skbtn="${skbtn}"]`)!;
+    expect(key.querySelector('svg')?.getAttribute('aria-label')).toBe(name);
+    expect(key.textContent).toBe('');
+  });
+});
+
+describe('VirtualKeyboard Enter key', () => {
+  /** A form like the shopping list's "Add an item": one field, submitted on Enter. */
+  function addForm(onAdd: (name: string) => void, extra = '') {
+    const f = document.createElement('form');
+    f.innerHTML = `<input type="text" placeholder="Add an item">${extra}`;
+    f.addEventListener('submit', (e) => { e.preventDefault(); onAdd(f.querySelector('input')!.value); });
+    document.body.appendChild(f);
+    return f.querySelector('input')!;
+  }
+
+  it('submits the form a field is in, as Enter on any keyboard does', () => {
+    const onAdd = jest.fn();
+    openFor(addForm(onAdd));
+    typeText('eggs');
+    tap('{enter}');
+    expect(onAdd).toHaveBeenCalledWith('Eggs');
+    expect(ctx.setKeyboardVisible).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves the form alone when the field's own Enter handler takes the key", () => {
+    const onAdd = jest.fn();
+    const field = addForm(onAdd);
+    const own = jest.fn((e: KeyboardEvent) => { if (e.key === 'Enter') e.preventDefault(); });
+    field.addEventListener('keydown', own);
+    openFor(field);
+    typeText('milk');
+    tap('{enter}');
+    expect(own).toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('submits nothing from a field outside a form', () => {
+    const field = makeField('<input type="text">') as HTMLInputElement;
+    const keys = jest.fn();
+    field.addEventListener('keydown', (e) => keys(e.key));
+    openFor(field);
+    tap('{enter}');
+    expect(keys).toHaveBeenCalledWith('Enter');
+  });
+});
+
+describe('VirtualKeyboard Enter key (#1585)', () => {
+  it('submits the form of a field that adds on Enter, such as Shopping\'s "Add an item"', () => {
+    const form = makeField('<form><input type="text"></form>') as unknown as HTMLFormElement;
+    const onSubmit = jest.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', onSubmit);
+    openFor(form.querySelector('input')!);
+    tap('{enter}');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the form alone when a keydown handler already took the Enter', () => {
+    const form = makeField('<form><input type="text"></form>') as unknown as HTMLFormElement;
+    const input = form.querySelector('input')!;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    const onSubmit = jest.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', onSubmit);
+    openFor(input);
+    tap('{enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
