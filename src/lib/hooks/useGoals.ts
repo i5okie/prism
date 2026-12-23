@@ -19,6 +19,8 @@ export interface Goal {
   lastResetAt: string;
   createdAt: string;
   fullyAchieved: boolean;
+  /** The children whose points fill it (#1288); null means every child. */
+  childIds?: string[] | null;
 }
 
 export interface ChildProgress {
@@ -36,12 +38,15 @@ export interface GoalChild {
 interface GoalsResponse {
   goals: Goal[];
   progress: Record<string, Record<string, ChildProgress>>;
+  /** Times each child reached each goal, by child then goal (#1612). */
+  history?: Record<string, Record<string, number>>;
   children: GoalChild[];
 }
 
 interface UseGoalsResult {
   goals: Goal[];
   progress: Record<string, Record<string, ChildProgress>>;
+  history: Record<string, Record<string, number>>;
   goalChildren: GoalChild[];
   loading: boolean;
   error: string | null;
@@ -53,6 +58,7 @@ interface UseGoalsResult {
     emoji?: string;
     recurring?: boolean;
     recurrencePeriod?: 'weekly' | 'monthly' | 'yearly';
+    childIds?: string[] | null;
   }) => Promise<void>;
   updateGoal: (id: string, data: Partial<{
     name: string;
@@ -62,10 +68,11 @@ interface UseGoalsResult {
     recurring: boolean;
     recurrencePeriod: 'weekly' | 'monthly' | 'yearly';
     active: boolean;
+    childIds: string[] | null;
   }>) => Promise<void>;
   deleteGoal: (id: string) => Promise<void>;
   reorderGoals: (goalIds: string[]) => Promise<void>;
-  resetGoal: (goalId: string) => Promise<void>;
+  redeemGoal: (goalId: string, userId: string) => Promise<void>;
 }
 
 export function useGoals(options: { refreshInterval?: number; enabled?: boolean } = {}): UseGoalsResult {
@@ -76,6 +83,7 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
   const cached = navCacheGet<GoalsResponse>('/api/goals', maxAgeMs);
   const [goals, setGoals] = useState<Goal[]>(() => cached?.goals ?? []);
   const [progress, setProgress] = useState<Record<string, Record<string, ChildProgress>>>(() => cached?.progress ?? {});
+  const [history, setHistory] = useState<Record<string, Record<string, number>>>(() => cached?.history ?? {});
   const [goalChildren, setGoalChildren] = useState<GoalChild[]>(() => cached?.children ?? []);
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +99,7 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
       navCacheSet('/api/goals', data);
       setGoals(data.goals);
       setProgress(data.progress);
+      setHistory(data.history ?? {});
       setGoalChildren(data.children);
     } catch (err) {
       console.error('Error fetching goals:', err);
@@ -107,6 +116,7 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
     emoji?: string;
     recurring?: boolean;
     recurrencePeriod?: 'weekly' | 'monthly' | 'yearly';
+    childIds?: string[] | null;
   }) => {
     const response = await fetch('/api/goals', {
       method: 'POST',
@@ -155,14 +165,15 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
     await fetchGoals();
   }, [fetchGoals]);
 
-  const resetGoal = useCallback(async (goalId: string) => {
+  const redeemGoal = useCallback(async (goalId: string, userId: string) => {
     const response = await fetch(`/api/goals/${goalId}/redeem`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
     });
     if (!response.ok) {
       const err = await response.json();
-      throw new Error(err.error || 'Failed to reset goal');
+      throw new Error(err.error || 'Failed to redeem goal');
     }
     await fetchGoals();
   }, [fetchGoals]);
@@ -170,6 +181,7 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
   const adoptGoals = useCallback((data: GoalsResponse) => {
     setGoals(data.goals);
     setProgress(data.progress);
+      setHistory(data.history ?? {});
     setGoalChildren(data.children);
     setLoading(false);
   }, []);
@@ -185,7 +197,7 @@ export function useGoals(options: { refreshInterval?: number; enabled?: boolean 
   useVisibilityPolling(fetchGoals, enabled ? refreshInterval : 0);
 
   return {
-    goals, progress, goalChildren, loading, error,
-    refresh: fetchGoals, createGoal, updateGoal, deleteGoal, reorderGoals, resetGoal,
+    goals, progress, history, goalChildren, loading, error,
+    refresh: fetchGoals, createGoal, updateGoal, deleteGoal, reorderGoals, redeemGoal,
   };
 }

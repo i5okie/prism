@@ -45,6 +45,7 @@ import { useAuth } from '@/components/providers';
 import { GoalCelebration } from '@/components/ui/GoalCelebration';
 import { useGoalCelebration } from './useGoalCelebration';
 import { EmptyState } from '@/components/ui/empty-state';
+import { isGoalForChild } from '@/lib/utils/pointWaterfall';
 import { cn } from '@/lib/utils';
 
 const EMOJI_OPTIONS = ['🎯', '🍦', '🎬', '🎮', '📱', '🎁', '🏖️', '🎪', '⭐', '💰', '🍕', '🎵'];
@@ -55,8 +56,8 @@ export function GoalsView() {
   const isParent = activeUser?.role === 'parent';
 
   const {
-    goals, progress, goalChildren, loading: goalsLoading, error: goalsError,
-    createGoal, updateGoal, deleteGoal, reorderGoals, resetGoal, refresh: refreshGoals,
+    goals, progress, history, goalChildren, loading: goalsLoading, error: goalsError,
+    createGoal, updateGoal, deleteGoal, reorderGoals, redeemGoal, refresh: refreshGoals,
   } = useGoals();
   const { points, loading: pointsLoading, error: pointsError } = usePoints();
 
@@ -71,6 +72,8 @@ export function GoalsView() {
   const [formEmoji, setFormEmoji] = useState('🎯');
   const [formRecurring, setFormRecurring] = useState(false);
   const [formRecurrencePeriod, setFormRecurrencePeriod] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
+  // The children the goal is for (#1288); empty means every child.
+  const [formChildIds, setFormChildIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   const loading = goalsLoading || pointsLoading;
@@ -84,6 +87,7 @@ export function GoalsView() {
     setFormEmoji('🎯');
     setFormRecurring(false);
     setFormRecurrencePeriod('weekly');
+    setFormChildIds([]);
     setShowGoalModal(true);
   };
   usePageAdd('Add goal', () => openAddModal());
@@ -96,6 +100,7 @@ export function GoalsView() {
     setFormEmoji(goal.emoji || '🎯');
     setFormRecurring(goal.recurring);
     setFormRecurrencePeriod(goal.recurrencePeriod || 'weekly');
+    setFormChildIds(goal.childIds ?? []);
     setShowGoalModal(true);
   };
 
@@ -112,6 +117,7 @@ export function GoalsView() {
         emoji: formEmoji,
         recurring: formRecurring,
         recurrencePeriod: formRecurring ? formRecurrencePeriod : undefined,
+        childIds: formChildIds.length ? formChildIds : null,
       };
 
       if (editingGoal) {
@@ -156,8 +162,8 @@ export function GoalsView() {
     try { await reorderGoals(ids); } catch (err) { console.error('Failed to reorder:', err); }
   };
 
-  const handleReset = async (goalId: string) => {
-    try { await resetGoal(goalId); } catch (err) { console.error('Failed to reset:', err); }
+  const handleRedeem = async (goalId: string, userId: string) => {
+    try { await redeemGoal(goalId, userId); } catch (err) { console.error('Failed to redeem:', err); }
   };
 
   return (
@@ -301,7 +307,7 @@ export function GoalsView() {
 
                     {/* Per-child progress */}
                     <div className="space-y-2">
-                      {goalChildren.map((child) => {
+                      {goalChildren.filter((child) => isGoalForChild(goal, child.userId)).map((child) => {
                         const cp = progress[child.userId]?.[goal.id];
                         const allocated = cp?.allocated || 0;
                         const pct = Math.min(100, (allocated / goal.pointCost) * 100);
@@ -329,6 +335,27 @@ export function GoalsView() {
                             <span className="text-sm tabular-nums text-muted-foreground w-16 text-right shrink-0">
                               {allocated}/{goal.pointCost}
                             </span>
+                            {(history[child.userId]?.[goal.id] ?? 0) > 0 && (
+                              <span
+                                className="text-xs tabular-nums text-muted-foreground shrink-0"
+                                data-goal-history
+                                title={`${child.name} has reached this ${history[child.userId]![goal.id] === 1 ? 'once' : `${history[child.userId]![goal.id]} times`}`}
+                              >
+                                ×{history[child.userId]![goal.id]}
+                              </span>
+                            )}
+                            {isParent && achieved && !goal.recurring && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-success hover:text-success shrink-0"
+                                onClick={() => handleRedeem(goal.id, child.userId)}
+                                aria-label={`Redeem for ${child.name}`}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                Redeem
+                              </Button>
+                            )}
                           </div>
                         );
                       })}
@@ -337,17 +364,6 @@ export function GoalsView() {
                     {/* Actions */}
                     {isParent && (
                       <div className="flex justify-end gap-1 pt-2 mt-2 border-t border-border/50">
-                        {goal.fullyAchieved && !goal.recurring && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleReset(goal.id)}
-                            className="text-success hover:text-success"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                            Reset
-                          </Button>
-                        )}
                         <Button variant="ghost" size="sm" onClick={() => openEditModal(goal)} aria-label="Edit goal">
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -431,6 +447,31 @@ export function GoalsView() {
                     placeholder="e.g. 50"
                   />
                 </div>
+                {goalChildren.length > 1 && (
+                  <div className="space-y-2" data-goal-children>
+                    <Label>For</Label>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Who the goal is for">
+                      <Button type="button" size="sm" variant={formChildIds.length === 0 ? 'default' : 'outline'}
+                        aria-pressed={formChildIds.length === 0} onClick={() => setFormChildIds([])}>
+                        Everyone
+                      </Button>
+                      {goalChildren.map((child) => {
+                        const on = formChildIds.includes(child.userId);
+                        return (
+                          <Button key={child.userId} type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on}
+                            onClick={() => {
+                              const next = on ? formChildIds.filter((id) => id !== child.userId) : [...formChildIds, child.userId];
+                              // Every child picked is the same as Everyone.
+                              setFormChildIds(next.length === goalChildren.length ? [] : next);
+                            }}>
+                            {child.name}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">Only these children&apos;s points fill it.</p>
+                  </div>
+                )}
                 <div className="flex items-center gap-3">
                   <Switch
                     checked={formRecurring}

@@ -24,6 +24,8 @@ export type ScreenSentenceInput = {
   name: string | null;
   /** The dashboard it normally shows, by name. */
   normally: string;
+  /** The dashboard it shows while turned upright, by name (#1569); absent or null when it has none. */
+  upright?: string | null;
   /** Its switches, in order. */
   switches: readonly ScreenSwitch[];
   /** A dashboard's name by id; null for one that no longer exists, whose switch never shows. */
@@ -48,6 +50,10 @@ const BECOMES: Record<IdleSource, string> = {
   photos: 'a photo frame',
   sky: 'the night sky',
   off: 'screen off',
+  weather: 'the weather sky',
+  gradient: 'slow colours',
+  seasons: 'the season',
+  shuffle: 'a shuffle of backgrounds',
 };
 /** The same look named as the thing that goes darker. */
 const SUBJECT: Record<IdleSource, string> = {
@@ -55,6 +61,10 @@ const SUBJECT: Record<IdleSource, string> = {
   photos: 'the photo frame',
   sky: 'the night sky',
   off: 'the screen',
+  weather: 'the weather sky',
+  gradient: 'the slow colours',
+  seasons: 'the season',
+  shuffle: 'the shuffle',
 };
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
@@ -117,7 +127,7 @@ function idleClauses(input: ScreenSentenceInput): string[] {
 export function screenSentence(input: ScreenSentenceInput): string {
   const who = input.name?.trim() || 'This screen';
   return [
-    `${who} shows ${input.normally}.`,
+    input.upright ? `${who} shows ${input.normally}, and ${input.upright} when turned upright.` : `${who} shows ${input.normally}.`,
     ...input.switches.map((sw) => switchClause(sw, input)).filter((c): c is string => c !== null),
     ...idleClauses(input),
   ].join(' ');

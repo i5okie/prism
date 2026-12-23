@@ -15,7 +15,11 @@ const PointsWidget = lazy(() => import('./PointsWidget').then(m => ({ default: m
 const WishesWidget = lazy(() => import('./WishesWidget').then(m => ({ default: m.WishesWidget })));
 const BusTrackingWidget = lazy(() => import('./BusTrackingWidget').then(m => ({ default: m.BusTrackingWidget })));
 const NowNextWidget = lazy(() => import('./NowNextWidget').then(m => ({ default: m.NowNextWidget })));
+const CountdownWidget = lazy(() => import('./CountdownWidget').then(m => ({ default: m.CountdownWidget })));
+const SunArcWidget = lazy(() => import('./SunArcWidget').then(m => ({ default: m.SunArcWidget })));
 const TravelWidget = lazy(() => import('./TravelWidget').then(m => ({ default: m.TravelWidget })));
+const WifiWidget = lazy(() => import('./WifiWidget').then(m => ({ default: m.WifiWidget })));
+const MaintenanceWidget = lazy(() => import('./MaintenanceWidget').then(m => ({ default: m.MaintenanceWidget })));
 
 export interface WidgetProps {
   className?: string;
@@ -180,6 +184,25 @@ export const WIDGET_REGISTRY: Record<string, WidgetRegistryEntry> = {
     defaultH: 8,
     canBeEmpty: true,
   },
+  countdown: {
+    component: CountdownWidget,
+    label: 'Countdown',
+    icon: 'Hourglass',
+    minW: 6,
+    minH: 4,
+    defaultW: 10,
+    defaultH: 8,
+    canBeEmpty: true,
+  },
+  sunArc: {
+    component: SunArcWidget,
+    label: 'Sun arc',
+    icon: 'Sunrise',
+    minW: 12,
+    minH: 6,
+    defaultW: 24,
+    defaultH: 10,
+  },
   travel: {
     component: TravelWidget,
     label: 'Travel',
@@ -188,6 +211,26 @@ export const WIDGET_REGISTRY: Record<string, WidgetRegistryEntry> = {
     minH: 8,
     defaultW: 12,
     defaultH: 12,
+  },
+  maintenance: {
+    component: MaintenanceWidget,
+    label: 'Maintenance',
+    icon: 'Wrench',
+    minW: 8,
+    minH: 5,
+    defaultW: 12,
+    defaultH: 10,
+    canBeEmpty: true,
+  },
+  wifi: {
+    component: WifiWidget,
+    label: 'WiFi',
+    icon: 'Wifi',
+    minW: 6,
+    minH: 8,
+    defaultW: 10,
+    defaultH: 14,
+    canBeEmpty: true,
   },
 };
 
@@ -207,4 +250,5 @@ export const SCREENSAVER_WIDGETS = [
   { id: 'wishes', label: 'Wishes' },
   { id: 'busTracking', label: 'Bus Tracker' },
   { id: 'nowNext', label: 'Now & Next' },
+  { id: 'countdown', label: 'Countdown' },
 ];

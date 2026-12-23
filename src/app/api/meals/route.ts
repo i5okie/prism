@@ -13,6 +13,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { INVALID, badFilter, dateFilter } from '@/lib/cache/listFilters';
 import { requireAuth, getDisplayAuth } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { meals, users } from '@/lib/db/schema';
@@ -24,6 +25,9 @@ import { getCached } from '@/lib/cache/redis';
 import { invalidateEntity } from '@/lib/cache/cacheKeys';
 import { logActivity } from '@/lib/services/auditLog';
 import { logError } from '@/lib/utils/logError';
+import { createMealSeries, makeSeriesMealsThrough } from '@/lib/services/mealSeries';
+import { readRepeatInput } from '@/lib/utils/taskRepeat';
+import { addDays, format, parseISO } from 'date-fns';
 
 const cookedByUser = aliasedTable(users, 'cookedByUser');
 
@@ -39,12 +43,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const weekOf = searchParams.get('weekOf');
+    // Each date is checked before it reaches the cache key (#1535).
+    const weekOf = dateFilter(searchParams.get('weekOf'));
+    if (weekOf === INVALID) return badFilter('weekOf');
     // Preferred: an absolute date range [from, to] for the visible week. This
     // is stable across "week starts on" changes, unlike weekOf. weekOf is still
     // accepted for older callers.
-    const from = searchParams.get('from');
-    const to = searchParams.get('to');
+    const from = dateFilter(searchParams.get('from'));
+    const to = dateFilter(searchParams.get('to'));
+    if (from === INVALID) return badFilter('from');
+    if (to === INVALID) return badFilter('to');
+
+    // Repeating meals (#1572) are made ahead of the dates being read.
+    const through = from && to ? to : weekOf ? format(addDays(parseISO(weekOf), 6), 'yyyy-MM-dd') : null;
+    if (through && /^\d{4}-\d{2}-\d{2}$/.test(through)) await makeSeriesMealsThrough(through);
 
     const cacheKey = `meals:${from && to ? `${from}_${to}` : weekOf || 'all'}`;
 
@@ -70,6 +82,7 @@ export async function GET(request: NextRequest) {
           date: meals.date,
           source: meals.source,
           sourceId: meals.sourceId,
+          seriesId: meals.seriesId,
           createdAt: meals.createdAt,
           createdById: users.id,
           createdByName: users.name,
@@ -159,7 +172,45 @@ export async function POST(request: NextRequest) {
       source,
       sourceId,
       createdBy,
+      repeat,
     } = validation.data;
+
+    // A repeating meal (#1572) starts a series, which makes this meal and
+    // the next weeks' at once.
+    if (repeat) {
+      const rule = readRepeatInput(repeat);
+      if (rule === undefined) {
+        return NextResponse.json({ error: 'Validation failed', details: [{ path: ['repeat'], message: 'Not a repeat rule' }] }, { status: 400 });
+      }
+      if (rule) {
+        const seriesId = await createMealSeries({
+          rule,
+          startKey: mealDate(weekOf, dayOfWeek),
+          template: {
+            name,
+            description: description || null,
+            recipe: recipe || null,
+            recipeUrl: recipeUrl || null,
+            recipeId: recipeId || null,
+            prepTime: prepTime || null,
+            cookTime: cookTime || null,
+            servings: servings || null,
+            ingredients: ingredients || null,
+            mealType,
+            mealTime: mealTime ?? null,
+          },
+          createdBy: createdBy || null,
+        });
+        logActivity({
+          userId: auth.userId,
+          action: 'create',
+          entityType: 'meal',
+          entityId: seriesId,
+          summary: `Added repeating meal: ${name} (${mealType})`,
+        });
+        return NextResponse.json({ seriesId }, { status: 201 });
+      }
+    }
 
     // Insert the meal
     const [newMeal] = await db

@@ -215,6 +215,13 @@ export function buildWidgetProps(
       error: data.calendar.error,
       titleHref: '/calendar',
     },
+    countdown: {
+      events: data.calendar.events,
+    },
+    sunArc: {
+      events: data.calendar.events,
+      data: data.weather.data || undefined,
+    },
     birthdays: {
       birthdays: data.birthdays.birthdays,
       loading: data.birthdays.loading,

@@ -61,6 +61,7 @@ jest.mock('@/components/providers', () => {
 import { ChoresWidget } from '../ChoresWidget';
 import { TasksWidget } from '../TasksWidget';
 import { ShoppingWidget } from '../ShoppingWidget';
+import { MaintenanceWidget } from '../MaintenanceWidget';
 
 // ---- Fixtures ----
 const mockChore: Chore = {
@@ -93,6 +94,29 @@ describe('ChoresWidget', () => {
   it('shows empty state when no chores', () => {
     render(<ChoresWidget chores={[]} />);
     expect(screen.getByTestId('widget-empty')).toBeTruthy();
+  });
+
+  // #1004: what is finished takes less room.
+  it('moves a chore ticked today to one slim line after the open ones', () => {
+    const { container } = render(<ChoresWidget chores={[
+      { ...mockChore, id: 'd1', title: 'Water the plants', nextDue: '2099-01-01', lastCompleted: new Date() },
+      { ...mockChore, id: 'o1', title: 'Empty the bins', nextDue: '2020-01-01' },
+    ]} />);
+    const rows = Array.from(container.querySelectorAll('[role="button"][aria-label^="Complete"]'));
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Complete Empty the bins']);
+    const done = container.querySelector('[data-chore-finished="d1"]');
+    expect(done?.textContent).toContain('Water the plants');
+    expect(container.querySelector('.line-through')).toBeNull();
+    expect(container.querySelector('[data-chores-all-done]')).toBeNull();
+  });
+
+  it('says All done today when every chore is ticked', () => {
+    const { container } = render(<ChoresWidget chores={[
+      { ...mockChore, id: 'd1', title: 'Water the plants', nextDue: '2099-01-01', lastCompleted: new Date() },
+    ]} />);
+    expect(container.querySelector('[data-chores-all-done]')?.textContent).toBe('All done today');
+    expect(container.querySelector('[data-chore-finished]')).toBeNull();
+    expect(container.querySelector('[role="button"][aria-label^="Complete"]')).toBeNull();
   });
 
   // #1109: a chore or reminder with a time shows it, and Late once its day has gone.
@@ -309,5 +333,39 @@ describe('ShoppingWidget', () => {
   it('renders progress bar when items exist', () => {
     render(<ShoppingWidget lists={[mockList]} />);
     expect(screen.getByRole('progressbar')).toBeTruthy();
+  });
+});
+
+// ---- MaintenanceWidget (#1444) ----
+describe('MaintenanceWidget', () => {
+  const { todayKey, addDaysToKey } = jest.requireActual('@/lib/utils/zonedDate');
+  const realFetch = global.fetch;
+  const serve = (reminders: unknown[]) => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ reminders }) }) as unknown as typeof fetch;
+  };
+  beforeEach(() => { mockHouseholdZone = 'UTC'; });
+  afterEach(() => { mockHouseholdZone = undefined; global.fetch = realFetch; });
+
+  it('lists overdue and due-soon reminders, soonest first, and leaves later ones out', async () => {
+    const today = todayKey('UTC');
+    serve([
+      { id: 'm1', title: 'Rotate the tyres', nextDue: addDaysToKey(today, 5) },
+      { id: 'm2', title: 'Service the boiler', nextDue: addDaysToKey(today, 90) },
+      { id: 'm3', title: 'Swap the water filter', nextDue: addDaysToKey(today, -2) },
+    ]);
+    render(<MaintenanceWidget />);
+    expect(await screen.findByText('Swap the water filter')).toBeTruthy();
+    expect(screen.getByText('Overdue by 2 days')).toBeTruthy();
+    expect(screen.getByText('Due in 5 days')).toBeTruthy();
+    expect(screen.queryByText('Service the boiler')).toBeNull();
+    const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Swap the water filter');
+  });
+
+  it('shows the empty state when nothing is due soon', async () => {
+    serve([]);
+    render(<MaintenanceWidget />);
+    expect((await screen.findByTestId('widget-empty')).textContent).toBe('Nothing due soon');
   });
 });
