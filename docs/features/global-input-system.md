@@ -256,7 +256,7 @@ const layout = {
 };
 ```
 
-Custom button labels: `{bksp}` → "⌫", `{enter}` → "↵", `{shift}` → "⇧", `{lock}` → "⇪", `{tab}` → "⇥", `{mic}` → mic icon, `{dismiss}` → ↓ icon.
+Custom button labels: `{bksp}`, `{enter}`, `{shift}`, `{lock}`, `{tab}` and `{dismiss}` are SVG icons drawn in the key's own colour (characters such as "↵" came out at a different size in each device's fonts), `{mic}` → mic image.
 
 `{mic}` is hidden (opacity 0, pointer-events none) when `isPasswordInput(activeInputRef.current)` is true.
 

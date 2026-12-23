@@ -208,6 +208,19 @@ describe('VirtualKeyboard microphone key', () => {
   });
 });
 
+describe('VirtualKeyboard key symbols', () => {
+  // A character's size depends on the device's fonts: Enter came out tiny.
+  it.each([
+    ['{bksp}', 'Backspace'], ['{enter}', 'Enter'], ['{shift}', 'Shift'],
+    ['{lock}', 'Caps Lock'], ['{tab}', 'Tab'], ['{dismiss}', 'Hide keyboard'],
+  ])('draws %s as a named icon, not a character', (skbtn, name) => {
+    render(<VirtualKeyboard />);
+    const key = document.querySelector(`[data-virtual-keyboard] [data-skbtn="${skbtn}"]`)!;
+    expect(key.querySelector('svg')?.getAttribute('aria-label')).toBe(name);
+    expect(key.textContent).toBe('');
+  });
+});
+
 describe('VirtualKeyboard Enter key', () => {
   /** A form like the shopping list's "Add an item": one field, submitted on Enter. */
   function addForm(onAdd: (name: string) => void, extra = '') {

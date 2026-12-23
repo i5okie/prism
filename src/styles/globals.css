@@ -1271,6 +1271,19 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
   box-shadow: none;
 }
 
+/* The drawn symbols (keyIcon in VirtualKeyboard.tsx), a little over the
+   letters' size so they look as big as the capitals beside them. */
+[data-virtual-keyboard] .hg-theme-default .key-icon {
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 /* Pressed: .hg-activeButton is what simple-keyboard actually toggles.
    --accent == --secondary in .dark, so don't use --accent here. */
 [data-virtual-keyboard] .hg-theme-default .hg-button:hover,
