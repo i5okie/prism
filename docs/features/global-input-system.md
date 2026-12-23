@@ -416,6 +416,10 @@ const handleSpeechResult = (transcript: string) => {
 | `audio-capture` | "No microphone found." |
 | `aborted` | Silent |
 
+### When the Mic Button Shows
+
+`voiceInputAvailable()` in `src/lib/input/voiceInput.ts`: an https page, a browser with speech recognition that is not an Android WebView (Fully Kiosk), and a microphone. Anywhere else the keyboard container gets `no-voice` and the key is hidden.
+
 ### Mic Button Visual State
 
 Apply a class to the keyboard container (`is-listening`) when `isListening` is true. CSS targets `.is-listening .key-mic { animation: pulse 1s infinite; }`.

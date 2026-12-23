@@ -1209,6 +1209,12 @@ html.performance-mode[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-
   animation: mic-pulse 1s infinite;
 }
 
+/* No microphone, or a browser that can't use one (voiceInput.ts): the space
+   bar and the hide key share the room. */
+[data-virtual-keyboard].no-voice .hg-theme-default .key-mic {
+  display: none;
+}
+
 /* While the on-screen keyboard is open, centre dialogs in the space above it
    and cap their height to that space, so the field being typed into can be
    scrolled into view instead of sitting behind the keys (#499). Applies only

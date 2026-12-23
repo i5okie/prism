@@ -12,6 +12,7 @@ All notable changes to Prism are documented in this file.
 
 ### Fixed
 
+- **The on-screen keyboard shows its microphone key only where voice typing can work.** That takes an https address, a browser with speech recognition and a microphone. On a wall tablet without them, or in a kiosk app such as Fully, the key only led to an error; the space bar now has the room.
 - **Photos are shown whole.** Behind the dashboard and in the photo frame, a photo of a different shape than the screen, such as a portrait or a 4:3 phone photo, is no longer cropped, which often cut off the top of it. It sits in the middle, over a dimmed, blurred copy of itself that fills the rest of the screen. A photo already the screen's shape still fills it.
 - **Enter on the on-screen keyboard adds the item.** In the shopping list's "Add an item" box, and any other box that is sent with Enter, such as a new list or category, Enter now sends it, as on any other keyboard. It used to only hide the keyboard.
 - **The on-screen keyboard fills its space.** Its rows share the keyboard's height, so on a large screen the keys are taller and there is no empty band under the space bar. Its letters grow with the screen too: about 30px on a 1080p wall screen, up from 18px. Enter, Backspace, Shift, Caps Lock, Tab and the hide key are drawn as icons of one size; as characters their size came from the device's fonts, and Enter was tiny on an Android tablet.

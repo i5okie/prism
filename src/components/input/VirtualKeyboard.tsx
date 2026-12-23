@@ -8,6 +8,7 @@ import 'simple-keyboard/build/css/index.css';
 import { cn } from '@/lib/utils';
 import { useGlobalInput } from '@/lib/hooks/useGlobalInput';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
+import { useVoiceInputAvailable } from '@/lib/hooks/useVoiceInputAvailable';
 import { useResetOn } from '@/lib/hooks/useResetOn';
 import { implicitSubmit } from '@/lib/input/implicitSubmit';
 import {
@@ -98,6 +99,7 @@ export function VirtualKeyboard() {
   } = useGlobalInput();
 
   const mounted = useHydrated();
+  const voiceAvailable = useVoiceInputAvailable();
   const [isExiting, setIsExiting] = useState(false);
   const [visible, setVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -376,6 +378,7 @@ export function VirtualKeyboard() {
         aboveOverlays ? 'z-9998' : 'z-9000',
         'bg-background border-t border-border shadow-2xl',
         isListening && 'is-listening',
+        !voiceAvailable && 'no-voice',
         visible && (isExiting ? 'animate-keyboard-out' : 'animate-keyboard-in'),
       )}
       style={{

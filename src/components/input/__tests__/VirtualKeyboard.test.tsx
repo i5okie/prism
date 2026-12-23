@@ -32,6 +32,8 @@ const ctx = {
   stopListening: jest.fn(),
   declaredInputMode: (el: HTMLElement) => el.getAttribute('inputmode'),
 };
+let mockVoice = true;
+jest.mock('@/lib/hooks/useVoiceInputAvailable', () => ({ useVoiceInputAvailable: () => mockVoice }));
 jest.mock('@/lib/hooks/useGlobalInput', () => ({ useGlobalInput: () => ctx }));
 
 /** The label simple-keyboard currently shows for a key. */
@@ -205,6 +207,16 @@ describe('VirtualKeyboard microphone key', () => {
     expect(key.textContent).not.toContain('🎤');
     tap('{mic}');
     expect(ctx.startListening).toHaveBeenCalled();
+  });
+});
+
+describe('VirtualKeyboard microphone key', () => {
+  afterEach(() => { mockVoice = true; });
+
+  it.each([[true, false], [false, true]])('with voice typing available %s, is marked hidden %s', (voice, hidden) => {
+    mockVoice = voice;
+    render(<VirtualKeyboard />);
+    expect(document.querySelector('[data-virtual-keyboard]')!.classList.contains('no-voice')).toBe(hidden);
   });
 });
 
